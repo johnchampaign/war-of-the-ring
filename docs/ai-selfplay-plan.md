@@ -110,6 +110,21 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-11-28, two player reports on the FP AI.** Paired A/B on 2e542a1, FP wins vs
+  the heuristic Shadow, 2000 games per seed family. Every gate counter was 0 in all
+  runs.
+
+  | change | f1 / f2 / f3 | flips | verdict |
+  |---|---|---|---|
+  | Ents Awake at 90 when Saruman is alone in Orthanc | 1133 → 1130, 1101 → 1100 | +13 −17 | flat: rarely arises |
+  | …plus 60 against an Orthanc garrison of 1–2 units | 1133 → 1134, 1101 → 1135, 1123 → 1152 | +315 −251, z 2.7 | **+64 of 6000; shipped** |
+  | Palantír discard at 45 by Will of the West | 1133 → 1126, 1101 → 1102 | +81 −87 | flat |
+  | …plus 40 by die + Elven Ring | 1133 → 1128, 1101 → 1100 | +160 −166 | flat |
+
+  - Reports xwtcu1kv2lrk63a8 (Ents never used against Saruman) and 6j5q27p4x7i2hvcr
+    (the Palantír never discarded).
+  - f3 = seed offset 200000, run because f1 alone was flat.
+  - Against CWOTR (60 FP-side games, `spar/fp.sh`): 41 → 40, one flip, so neutral.
 - **2026-11-23, the leader's remaining habits, all rejected.** These ran on the
   shipped code (453a7bd, Voice at half weight) against a fresh baseline: 2000
   games × f1 / f2. Base Shadow wins were 867 / 899 vs the heuristic FP and

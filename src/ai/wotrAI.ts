@@ -49,6 +49,7 @@ export function fellowshipPlan(state: GameState): FellowshipPlan {
 
 const HEAL_EVENTS = new Set(['fp-char-09', 'fp-char-10', 'fp-char-12', 'fp-char-13']);
 const CORRUPT_EVENTS = new Set(['sh-char-08', 'sh-char-12']);
+const ENTS_CARDS = new Set(['fp-char-19', 'fp-char-20', 'fp-char-21']); // The Ents Awake: Treebeard, Huorns, Entmoot
 const HUNT_TILE_CARDS = new Set(['sh-char-05', 'sh-char-06', 'sh-char-07', 'sh-char-08b', 'sh-char-09']);
 /** The Fellowship stands in, or its road within the Progress banked runs through, an
  *  unconquered Shadow Stronghold (Moria, Minas Morgul, the Morannon). */
@@ -1156,6 +1157,20 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
         return fs.corruption >= 6 ? 95 : 25;
       }
       if (actor === 'shadow' && CORRUPT_EVENTS.has(a.cardId)) return 70;
+      // The Ents Awake (Treebeard, Huorns, Entmoot) roll three dice at 4+ against the Shadow
+      // Army in Orthanc, and eliminate Saruman outright when he is there without one. Scored
+      // as an ordinary Event card, the Free Peoples never took either chance (report
+      // xwtcu1kv2lrk63a8: Gandalf the White in Fangorn, Saruman alone in Orthanc). Measured
+      // 2026-11-28 against 2e542a1, FP wins vs the heuristic Shadow over 3 x 2000:
+      // 1133 / 1101 / 1123 -> 1134 / 1135 / 1152 (+64, flips +315 -251, z 2.7). The
+      // Saruman clause alone was flat (it rarely arises in self-play); the gain is the small
+      // garrison, which three dice can clear.
+      if (actor === 'fp' && ENTS_CARDS.has(a.cardId)) {
+        const o = state.regions['orthanc']!;
+        const units = Object.values(o.units).reduce((n, u) => n + (u?.regular ?? 0) + (u?.elite ?? 0), 0);
+        if (units === 0 && o.characters.includes('saruman')) return 90;
+        if (units > 0 && units <= 2) return 60;
+      }
       // On the Mordor Track a special Hunt tile is in the pool for the Free Peoples' very
       // next step, so it goes in before anything else (report jwmzip9icferu71a: Give it to
       // Uss! came after recruiting the Mouth of Sauron).
@@ -1261,7 +1276,11 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       if (actor === 'shadow' && a.via === 'cards') {
         return target && (SH_FORCE_DISCARD_UNLOCKS[a.cardId] ?? []).includes(target) ? 45 : 1;
       }
-      return 20; // FP: lifting Palantír / Denethor's Folly is generally good value
+      // FP: lifting the Palantír / Denethor's Folly. Tried 2026-11-28 (report
+      // 6j5q27p4x7i2hvcr: "never gets rid of the Palantír"): the Palantír at 45 by Will of
+      // the West, and also at 40 by die + Elven Ring. FP wins vs the heuristic Shadow
+      // 1133 / 1101 -> 1126 / 1102 and 1128 / 1100: flat, so the die is worth more kept.
+      return 20;
     case 'drawEvent': return 12;
     case 'skipDie': return 1;
     // The Free Peoples pass rather than spend a die on a weak action while nothing presses
