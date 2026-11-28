@@ -119,7 +119,12 @@ export function forceLeadership(state: GameState, f: Force, side: Side): number 
 /** Who controls a region's Settlement (the marker side, or the original owner). */
 export function settlementController(state: GameState, id: RegionId): Side | null {
   const def = REGIONS[id]!;
-  if (!def.settlement) return null;
+  // A Fortification (Osgiliath, Fords of Isen) is not a Settlement (p.10) and is never
+  // controlled by either side. Reading it as its Nation's (Gondor's, Rohan's) made it
+  // "enemy-held" for the Shadow, so Half-orcs and Goblin-men refused the Fords of Isen
+  // under a Shadow Army (report tc3hdseywy694fbi), and a Shadow retreat into an empty
+  // Fortification was refused.
+  if (!def.settlement || def.settlement === 'Fortification') return null;
   return state.regions[id]!.control ?? (def.nation ? sideOfNation(def.nation) : null);
 }
 

@@ -11,9 +11,16 @@
 // 2) "Osgiliath and Fords of Isen have control markers. Please remove them!"
 //    (report 1c0k225r21493a52) A Fortification is NOT a Settlement (p.10): it is never
 //    captured, carries no Settlement Control marker and is worth no Victory Points.
+//
+// 3) "Half-orcs and Goblin-men isn't letting me recruit into the Fords of Isen even
+//    though I have an army there." (report tc3hdseywy694fbi, 2026-11-28) With no marker,
+//    settlementController fell back to the region's Nation (Rohan), so the Fords counted
+//    as held by the Free Peoples: no Shadow card recruit, no Shadow retreat into it.
 import { createGame } from '../src/engine/setup.ts';
 import { startGame } from '../src/adapter/wotrAdapter.ts';
-import { canRecruitNazgul, recruitNazgul, captureIfEnemySettlement } from '../src/engine/armies.ts';
+import { canRecruitNazgul, recruitNazgul, captureIfEnemySettlement, settlementController, freeRegion } from '../src/engine/armies.ts';
+import { getHandler } from '../src/engine/handlers/registry.ts';
+import '../src/engine/handlers/index.ts';
 import { REGIONS } from '../src/engine/data.ts';
 
 let failures = 0;
@@ -61,6 +68,25 @@ for (const fort of ['osgiliath', 'fords-of-isen']) {
   check('a captured City still takes the marker', s.regions['dol-amroth'].control === 'shadow');
   check('…and still scores its VP', s.victoryPoints.shadow === vp + REGIONS['dol-amroth'].vp,
     `${vp} -> ${s.victoryPoints.shadow}`);
+}
+
+
+console.log('\n=== a Fortification is controlled by nobody (report tc3hdseywy694fbi) ===');
+{
+  const s = fresh();
+  check('the Fords of Isen has no controller', settlementController(s, 'fords-of-isen') === null, String(settlementController(s, 'fords-of-isen')));
+  check('…nor does Osgiliath', settlementController(s, 'osgiliath') === null);
+  check('Helm\'s Deep is still the Free Peoples\'', settlementController(s, 'helms-deep') === 'fp');
+  s.nations.isengard.step = 0; s.nations.isengard.active = true;
+  s.regions['fords-of-isen'].units = { isengard: { regular: 4, elite: 0 } };
+  const ts = getHandler('sh-str-13').targets(s, 'shadow', []);
+  check('Half-orcs and Goblin-men recruits at the Fords under a Shadow Army', ts.some((t) => t.region === 'fords-of-isen'), JSON.stringify([...new Set(ts.map((t) => t.region))]));
+  const e = startGame(createGame({ seed: 5 }));
+  e.regions['fords-of-isen'].units = {};
+  check('an empty Fords of Isen is a free region a Shadow Army may retreat into', freeRegion(e, 'fords-of-isen', 'shadow'));
+  check('…as it is for the Free Peoples', freeRegion(e, 'fords-of-isen', 'fp'));
+  e.regions['fords-of-isen'].units = { rohan: { regular: 1, elite: 0 } };
+  check('…but not while a Free Peoples Army stands there', !freeRegion(e, 'fords-of-isen', 'shadow'));
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nall checks passed');
