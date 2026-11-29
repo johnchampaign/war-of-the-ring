@@ -247,14 +247,75 @@ export const Board = memo(function Board({ view, onPickRegion, onHoverRegion, on
     const r = svgRef.current!.getBoundingClientRect();
     zoomAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.deltaY < 0 ? 0.85 : 1 / 0.85);
   }, [zoomAt]);
-  const onPointerDown = (e: React.PointerEvent) => { if (e.button === 0) drag.current = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y, w: vb.w, h: vb.h, moved: false }; };
+  // Touch: one finger drags the map, two fingers pinch-zoom it. The SVG has to keep
+  // `touch-action: none` (or the browser would scroll the page instead of panning), and
+  // that also stops the phone's own pinch-zoom over the map, so on an iPhone the map had
+  // no zoom at all once the wheel was the only zoom (player report kpsvww05h4vzrehd).
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ dist: number; wx: number; wy: number; w: number; moved: boolean } | null>(null);
+  const vbNow = useRef(vb); vbNow.current = vb;
+  const startDrag = (x: number, y: number, v: { x: number; y: number; w: number; h: number }, moved = false) => {
+    drag.current = { x, y, vx: v.x, vy: v.y, w: v.w, h: v.h, moved };
+  };
+  const onPointerDown = (e: React.PointerEvent) => {
+    // A drag or pinch on a touch screen is followed by no click at all, so a suppression
+    // left over from one must not swallow the next real tap. (With a mouse the click
+    // comes right after the drag's pointerup, before any new pointerdown.)
+    suppressClick.current = false;
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.current.size === 2) {
+        const [a, b] = [...touches.current.values()];
+        const r = svgRef.current!.getBoundingClientRect();
+        const mx = ((a!.x + b!.x) / 2 - r.left) / r.width, my = ((a!.y + b!.y) / 2 - r.top) / r.height;
+        // The board point under the fingers' midpoint stays under it as they spread.
+        pinch.current = { dist: Math.max(1, Math.hypot(a!.x - b!.x, a!.y - b!.y)), wx: vb.x + mx * vb.w, wy: vb.y + my * vb.h, w: vb.w, moved: !!drag.current?.moved };
+        drag.current = null;
+        return;
+      }
+      if (touches.current.size > 2) return;
+    } else if (e.button !== 0) return;
+    startDrag(e.clientX, e.clientY, vb);
+  };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch' && touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const p = pinch.current;
+      if (p && touches.current.size >= 2) {
+        const [a, b] = [...touches.current.values()];
+        const r = svgRef.current!.getBoundingClientRect();
+        const mx = ((a!.x + b!.x) / 2 - r.left) / r.width, my = ((a!.y + b!.y) / 2 - r.top) / r.height;
+        const w = Math.min(CROP.w, Math.max(CROP.w / 8, p.w * p.dist / Math.max(1, Math.hypot(a!.x - b!.x, a!.y - b!.y)))), h = w * ASPECT;
+        p.moved = true;
+        setVb(clampVb({ x: p.wx - mx * w, y: p.wy - my * h, w, h }));
+        return;
+      }
+    }
     const d = drag.current; if (!d) return;
     const r = svgRef.current!.getBoundingClientRect();
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) d.moved = true;
     if (d.moved) setVb(clampVb({ x: d.vx - (e.clientX - d.x) / r.width * d.w, y: d.vy - (e.clientY - d.y) / r.height * d.h, w: d.w, h: d.h }));
   };
-  const onPointerUp = () => { if (drag.current?.moved) suppressClick.current = true; drag.current = null; };
+  const onPointerUp = (e?: React.PointerEvent) => {
+    if (e?.pointerType === 'touch') {
+      // pointerleave follows pointerup for the same finger: only the first one counts.
+      if (!touches.current.delete(e.pointerId)) return;
+      const p = pinch.current;
+      if (p) {
+        if (touches.current.size < 2) {
+          pinch.current = null;
+          if (p.moved) suppressClick.current = true;
+          // The finger still down carries on as a drag from where the pinch left the map,
+          // instead of jumping back to where it first touched.
+          const rest = [...touches.current.values()][0];
+          if (rest) startDrag(rest.x, rest.y, vbNow.current, true);
+        }
+        return;
+      }
+    }
+    if (drag.current?.moved) suppressClick.current = true;
+    drag.current = null;
+  };
   const pickRegion = (id: RegionId) => { if (suppressClick.current) { suppressClick.current = false; return; } onPickRegion?.(id); };
 
   const resetView = () => setOverride(null);
@@ -279,7 +340,7 @@ export const Board = memo(function Board({ view, onPickRegion, onHoverRegion, on
       )}
     </div>
     <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet"
-      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}
+      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onPointerCancel={onPointerUp}
       /* userSelect: double-clicking a region used to highlight the unit-count numerals
          under the cursor (player report 5z535g2r5f0w3b52). The map is a control
          surface, not a document; the log and side panel stay selectable. */
