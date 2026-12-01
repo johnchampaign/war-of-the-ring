@@ -254,11 +254,26 @@ function DiscardBrowser({ view, onHoverCard }: { view: GameState; onHoverCard?: 
   return (
     <span style={{ position: 'relative' }}>
       <button onClick={() => setOpen((o) => !o)} style={{ ...pill, border: 'none', cursor: 'pointer', font: 'inherit', color: '#e9e1cc' }}
-        title="Browse discarded and played Event cards (open information)">
+        title="Cards left in each Event deck, and the discarded and played Event cards (open information)">
         <Reserve sample="Discards 99 ▾">Discards {total} {open ? '▴' : '▾'}</Reserve>
       </button>
       {open && (
         <div ref={ref} style={{ ...roster, ...flipStyle, ...wide }} onMouseLeave={() => onHoverCard?.(null)}>
+          {/* How many cards each draw deck still holds: on the table you can see the
+              piles shrink, and in a long game it tells you when a deck is about to run
+              out (player report akwj4uepj2zdvyz3). Counts only — never which cards. */}
+          <div style={{ fontSize: 12, color: '#e9e1cc', marginBottom: 4, borderBottom: '1px solid #2a2418', paddingBottom: 4 }} data-testid="deck-counts">
+            <div style={{ color: '#998', fontSize: 10 }}>Cards left to draw</div>
+            {(['fp', 'shadow'] as const).map((side) => {
+              const d = view.cards?.[side]?.draw;
+              return (
+                <div key={side} style={{ display: 'flex', gap: 8, alignItems: 'baseline', padding: '2px 6px' }}>
+                  <span style={{ ...sideTagCell, color: side === 'fp' ? '#7fa8e6' : '#e6857f' }}>{side === 'fp' ? 'FP' : 'SA'}</span>
+                  <span>Character deck {d?.character?.length ?? 0} · Strategy deck {d?.strategy?.length ?? 0}</span>
+                </div>
+              );
+            })}
+          </div>
           {total === 0 && <div style={{ color: '#998', fontSize: 12 }}>No cards discarded yet.</div>}
           {rows.map((r, i) => (
             <div key={i} onMouseEnter={() => r.id && onHoverCard?.(r.id)}

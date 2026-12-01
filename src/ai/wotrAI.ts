@@ -18,7 +18,7 @@ import { unitCount, forceUnitCount, forceLeadership, STACKING_LIMIT, splitBlockR
 import { sortieForce, heroicDeathForce } from '../engine/combat';
 import { MORDOR_ENTRANCES, separationActivates, separationDestinations, separationRange } from '../engine/fellowship';
 import { characterDestinations } from '../engine/charMove';
-import { cardSplitBlockReason, dreadfulSpellsBestDice, stormcrowNations } from '../engine/handlers/index';
+import { cardSplitBlockReason, dreadfulSpellsBestDice, stormcrowNations, wosesFitsWhole, wosesMoveFits } from '../engine/handlers/index';
 import { combatModsFor, type CombatMods } from '../engine/combatCards';
 import { SH_FORCE_DISCARD_UNLOCKS } from '../engine/persistent';
 
@@ -1228,6 +1228,11 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       // against 07df9c2, Shadow wins over 3 x 2000: heuristic FP 471/476/521 ->
       // 516/497/528 (+73), human-like FP 642/600/601 -> 660/640/626 (+83).
       if (a.cardId === 'sh-char-18') return -5;
+      // Paths of the Woses may be played even when the Army will not all fit at Minas
+      // Tirith (the stacking limit is settled after the move, report u4sk4hbvc4vjzrz3) —
+      // but the AI moves the whole Army, so it would only be removing its own units. It
+      // plays the card exactly when it could before: when the whole Army fits.
+      if (a.cardId === 'fp-str-11' && !wosesFitsWhole(state)) return -5;
       // Worn with Sorrow and Toil only bites "if a Companion IN THE FELLOWSHIP is taken
       // as a casualty" — and a Companion can never rejoin the Fellowship, so with the
       // Fellowship down to the Ring-bearers the trigger can never fire again for the
@@ -2492,6 +2497,9 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
     // White from Edoras to the Folde).
     if (a.to && a.from && owner === 'fp' && a.mode !== 'attack' && (REGIONS[a.from]!.settlement === 'City' || REGIONS[a.from]!.settlement === 'Stronghold')
       && settlementCtrl(state, a.from) === 'fp' && unitCount(state, a.from) <= 2) return 5 - (target ? dist(a.to, target) : 0);
+    // Paths of the Woses offers every Rohan Army, including one too big to fit at Minas
+    // Tirith whole (report u4sk4hbvc4vjzrz3); the AI takes one that fits, as before.
+    if (a.card === 'fp-str-11' && a.from && a.to && !wosesMoveFits(state, a.from as RegionId, a.to as RegionId)) return -20;
     if (a.to) return 30 - (target ? dist(a.to, target) : 0);          // move toward the target
     // Recruit placements: same region, Regular-or-Elite — take the Elite (two
     // player reports: Riders of Rohan / Dain's Ironfoot Guard mustered Regulars).

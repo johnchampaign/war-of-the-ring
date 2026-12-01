@@ -1343,15 +1343,28 @@ const wosesMoves = (state: GameState): EventTarget[] => {
   for (const from of ROHAN) {
     const force = wosesForce(state, from as RegionId);
     if (!force) continue;
-    const fromCount = forceUnitCount(force);
     for (const to of dests) {
       // `direct: true` — the card says "DIRECTLY to Minas Tirith": no route, nothing
       // entered on the way, and no path for the player to trace on the map.
-      if (to !== from && fromCount + unitCount(state, to) <= STACKING_LIMIT) out.push({ from, to, direct: true });
+      // No stacking test here. "Free for the purposes of army movement" is about enemy
+      // Armies (p.10), and the stacking limit is settled at the END of the action (p.26)
+      // — as it is for an Army die and for every other card move. We used to require the
+      // WHOLE Rohan Army to fit beside the garrison, so with a well-held Minas Tirith the
+      // card could not be played at all, not even to send the part that fits (p.28: a
+      // card move may split the Army) — player report u4sk4hbvc4vjzrz3.
+      if (to !== from) out.push({ from, to, direct: true });
     }
   }
   return out;
 };
+/** Whether some Paths of the Woses move lands the WHOLE Rohan Army inside the stacking
+ *  limit. The card is playable either way; the AI only plays it when this holds, so it
+ *  never marches units in just to remove them. */
+export const wosesMoveFits = (state: GameState, from: RegionId, to: RegionId): boolean => {
+  const force = wosesForce(state, from);
+  return !!force && forceUnitCount(force) + unitCount(state, to) <= STACKING_LIMIT;
+};
+export const wosesFitsWhole = (state: GameState): boolean => wosesMoves(state).some((t) => wosesMoveFits(state, t.from!, t.to!));
 register('fp-str-11', {
   canPlay: (state) => isAtWar(state, 'rohan') && wosesMoves(state).length > 0,
   targets: (state) => wosesMoves(state),
