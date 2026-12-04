@@ -110,6 +110,24 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-03, FP heroes and weak Armies, all flat.** Report usbyp13ftve00rym: the FP AI
+  flew Gandalf the White to a lone Regular in the Carrock and lost him there. Paired A/B
+  on e368d09, FP wins vs the heuristic Shadow, 2000 games per seed family. Every gate
+  counter was 0 in all 16 runs.
+
+  | change | f1 / f2 | flips | Gandalf the White killed (of 4000) | verdict |
+  |---|---|---|---|---|
+  | base | 1135 / 1136 | | 566 | |
+  | no join bonus (18) into a vulnerable Army, any Companion | 1132 / 1138 | +89 −90 | 506 | flat |
+  | Gandalf the White or Aragorn leaving a vulnerable Army scores 30 | 1134 / 1129 | +65 −73 | 445 | flat |
+  | both | 1131 / 1137 | +127 −130 | 405 | flat |
+
+  - Vulnerable: a Shadow Army that can reach the region within two steps has at least
+    twice the FP Army's hits (Regular 1, Elite 2; doubled in an FP Stronghold).
+  - Nothing shipped, and none went to CWOTR. The rules do save Gandalf (566 → 405
+    deaths) but saving him is worth no wins in self-play.
+  - Limits: the heuristic Shadow does not hunt heroes on purpose, so a human may
+    punish this more. Aragorn enters play in about 2 games per 1000, too few to measure.
 - **2026-11-28, two player reports on the FP AI.** Paired A/B on 2e542a1, FP wins vs
   the heuristic Shadow, 2000 games per seed family. Every gate counter was 0 in all
   runs.
