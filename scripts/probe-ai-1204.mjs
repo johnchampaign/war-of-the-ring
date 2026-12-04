@@ -1,0 +1,72 @@
+#!/usr/bin/env vite-node
+// probe-ai-1204.mjs — Gandalf the White and weak Armies (report usbyp13ftve00rym).
+//  "I have killed GTW twice now when he was with a lone reg in Carrock." A Companion scored
+//  18 for joining any Free Peoples Army, however weak and however close the Shadow, and
+//  nothing made him leave one. Now nobody joins an Army a nearby Shadow Army outweighs two
+//  to one, and Gandalf the White or Aragorn walks out of one for safer ground.
+import { Rng } from 'digital-boardgame-framework';
+import { createGame } from '../src/engine/setup.ts';
+import { startGame, wotrAdapter } from '../src/adapter/wotrAdapter.ts';
+import { chooseAction } from '../src/ai/wotrAI.ts';
+
+let failures = 0;
+const check = (label, ok, detail = '') => {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failures++;
+};
+const show = (a) => JSON.stringify(a).slice(0, 140);
+
+// Gandalf the White at `gtw`; one North Regular in the Carrock; five Sauron Regulars in
+// the Eagles' Eyrie next door, Sauron at War.
+const at = (gtw) => {
+  const s = startGame(createGame({ seed: 4 }));
+  s.phase = 'actionResolution'; s.currentPlayer = 'fp'; s.pendingChoice = null;
+  s.nations.sauron.step = 0; s.nations.sauron.active = true;
+  // Every other Free Peoples Army off the board and every Nation awake, so no other
+  // region tempts him (joining an Army, rousing a Nation).
+  for (const r of Object.values(s.regions)) for (const n of ['dwarves', 'elves', 'gondor', 'north', 'rohan']) delete r.units[n];
+  for (const n of ['dwarves', 'elves', 'gondor', 'north', 'rohan']) s.nations[n].active = true;
+  s.regions['carrock'].units = { north: { regular: 1, elite: 0 } };
+  s.regions['eagles-eyrie'].units = { sauron: { regular: 5, elite: 0 } };
+  s.characters.eliminated = [...(s.characters.eliminated ?? []), 'gandalf-grey'];
+  s.fellowship.companions = s.fellowship.companions.filter((c) => c !== 'gandalf-grey');
+  s.regions[gtw].characters = [...(s.regions[gtw].characters ?? []), 'gandalf-white'];
+  s.characters.inPlay['gandalf-white'] = gtw; s.characters.entered.push('gandalf-white');
+  s.cards.fp.hand = [];
+  s.dice.fp = ['character']; s.dice.shadow = ['army'];
+  return s;
+};
+// His moves, plus keeping the die: the choice is where he goes, or whether he stays.
+const gtwMoves = (legal) => legal.filter((x) => (x.kind === 'moveCharacter' && (x.chars ?? [x.char]).includes('gandalf-white')) || x.kind === 'skipDie');
+
+console.log('\n=== Gandalf the White with a lone Regular in the Carrock leaves ===');
+{
+  const s = at('carrock');
+  const legal = wotrAdapter.legalActions(s, 'fp');
+  const moves = gtwMoves(legal);
+  const a = chooseAction(s, 'fp', moves, new Rng(5));
+  check('a Character die moves him out', moves.length > 1 && a.kind === 'moveCharacter' && a.from === 'carrock', show(a));
+  check('…to a region with no Shadow Army', a.kind === 'moveCharacter' && !s.regions[a.to].units.sauron, show(a));
+}
+
+console.log('\n=== Gandalf the White does not join the doomed Army ===');
+{
+  const s = at('rhosgobel');
+  const legal = wotrAdapter.legalActions(s, 'fp');
+  const moves = gtwMoves(legal);
+  const a = chooseAction(s, 'fp', moves, new Rng(5));
+  check('from Rhosgobel he does not walk into the Carrock', moves.some((m) => m.to === 'carrock') && !(a.kind === 'moveCharacter' && a.to === 'carrock'), show(a));
+}
+
+console.log('\n=== …but still joins an Army that can hold ===');
+{
+  const s = at('rhosgobel');
+  s.regions['carrock'].units = { north: { regular: 2, elite: 2 } };
+  const legal = wotrAdapter.legalActions(s, 'fp');
+  const moves = gtwMoves(legal);
+  const a = chooseAction(s, 'fp', moves, new Rng(5));
+  check('six hits in the Carrock: he joins', a.kind === 'moveCharacter' && a.to === 'carrock', show(a));
+}
+
+console.log(failures ? `\n${failures} FAILURE(S)` : '\nall checks passed');
+process.exit(failures ? 1 : 0);

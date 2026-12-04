@@ -612,6 +612,23 @@ function enemyNearOpen(state: GameState, id: RegionId, enemy: Side, own: Side, n
   }
   return false;
 }
+/** A Free Peoples Army is "vulnerable" when a Shadow Army within two regions that could
+ *  attack it has at least twice its hits (Regular 1, Elite 2; an FP Stronghold's walls
+ *  count double). Destroyed, it takes its Companions with it; a Companion with no Army
+ *  cannot be attacked. Report usbyp13ftve00rym: Gandalf the White was flown to a lone
+ *  Regular in the Carrock and killed there by five Regulars from the Eyrie. */
+function armyVulnerable(state: GameState, id: RegionId): boolean {
+  const hp = (r: RegionId) => Object.values(state.regions[r]!.units).reduce((t, u) => t + (u?.regular ?? 0) + 2 * (u?.elite ?? 0), 0);
+  if (!armyHere(state, id, 'fp')) return false;
+  const own = hp(id) * (REGIONS[id]!.settlement === 'Stronghold' && settlementCtrl(state, id) === 'fp' ? 2 : 1);
+  const near = new Set<RegionId>();
+  for (const a of REGIONS[id]!.adjacency as RegionId[]) { near.add(a); for (const b of REGIONS[a]!.adjacency as RegionId[]) near.add(b); }
+  near.delete(id);
+  for (const r of near) if (armyThreatens(state, r, 'shadow', id, true) && hp(r) >= 2 * own) return true;
+  return false;
+}
+/** The Companions worth moving out of a vulnerable Army (above). */
+const PRIZED_COMPANIONS = new Set(['gandalf-white', 'aragorn']);
 function enemyNear(state: GameState, id: RegionId, enemy: Side, n: number): boolean {
   const seen = new Set<RegionId>([id]);
   let layer: RegionId[] = [id];
@@ -1620,7 +1637,14 @@ function moveCharacterScore(state: GameState, actor: Side, a: Extract<WotrAction
   // wandered for nothing (report 0a3n2s6h3m2p2d3x: "moved Gandalf the White three
   // times in a row").
   if ((a.chars ?? [a.char]).some((c) => separationActivates(state, c, a.to))) return 34;
-  if (armyHere(state, a.to, 'fp') && !armyHere(state, a.from, 'fp')) return 18;
+  // Gandalf the White or Aragorn leaves a vulnerable Army for safer ground, and nobody
+  // joins one (report usbyp13ftve00rym). Paired A/B on e368d09, 4000 games vs the
+  // heuristic Shadow: FP wins 2271 -> 2268 (flat), Gandalf the White killed 566 -> 405.
+  // Shipped for the human opponent, who hunts heroes on purpose (John, 2026-12-04).
+  const chars = a.chars ?? [a.char];
+  if (chars.some((c) => PRIZED_COMPANIONS.has(c)) && armyVulnerable(state, a.from) && settlementCtrl(state, a.to) !== 'shadow'
+    && !armyHere(state, a.to, 'shadow') && !armyVulnerable(state, a.to)) return 30 + (armyHere(state, a.to, 'fp') ? 5 : 0);
+  if (armyHere(state, a.to, 'fp') && !armyHere(state, a.from, 'fp') && !armyVulnerable(state, a.to)) return 18;
   return 2;
 }
 
@@ -2434,7 +2458,10 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
       // card flew Gandalf the White from Fangorn into Dol Guldur, and into Moria (reports
       // 0y5m180z6t5y3u5c, 5k6k235w6a1d1v70). Same purposes as a Character-die move.
       if (owner === 'fp' && a.companion !== 'nazgul') {
-        const join = armyHere(state, a.region, 'fp') && !(a.from && armyHere(state, a.from, 'fp')) ? 18 : 0;
+        // Never into a vulnerable Army; Gandalf the White or Aragorn leaving one counts as
+        // joining (report usbyp13ftve00rym, as for a Character-die move).
+        const join = armyHere(state, a.region, 'fp') && !armyVulnerable(state, a.region as RegionId)
+          && !(a.from && armyHere(state, a.from, 'fp') && !(PRIZED_COMPANIONS.has(a.companion) && armyVulnerable(state, a.from as RegionId))) ? 18 : 0;
         const danger = settlementCtrl(state, a.region) === 'shadow' || armyHere(state, a.region, 'shadow') ? 40 : 0;
         // No purpose, no move: "any or all" cards let them stay, and Merry and Pippin
         // walked from Lórien to the Dimrill Dale for nothing (report 166z0y4r2k44421s).
