@@ -110,6 +110,23 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-05, the FP west: far marches and retreat destinations.** Report
+  ovvqr38c2w4nls4k: the Grey Havens' Elite and Leader stepped to Harlindon (an Army die's
+  second move, "one region closer" to an empty Minas Morgul twelve away); the North
+  retreated from the Shire to Evendim, not Tower Hills (the first legal region). Paired
+  A/B on aff7339, FP wins vs the heuristic Shadow, 2000 games per seed family. Every gate
+  counter was 0 in all 16 runs.
+
+  | change | f1 / f2 / f3 | flips | verdict |
+  |---|---|---|---|
+  | base | 1120 / 1150 / 1135 | | |
+  | no campaign pull for an FP Army more than 6 regions from the target | 1158 / 1145 / 1161 | +639 −580 (z 1.7) | **+59 of 6000; shipped** |
+  | retreat scored: +20 joins a friendly Army, +5 per VP of each adjacent own Settlement, −5 per adjacent enemy Army | 1121 / 1143 | +98 −104 | flat |
+
+  - f3 = seed offset 200000, run because f1 and f2 disagreed.
+  - Against CWOTR (60 FP-side games): 39 → 40, flips +3 −2, so neutral.
+  - The retreat rule waits on John's call; not shipped.
+  - Probe: `scripts/probe-ai-1204.mjs`.
 - **2026-12-04, the FP garrison after a win next to its Stronghold, flat; shipped
   2026-12-05 by choice.** Report 1zp3b5jd1fucxkkx: Minas Tirith beat Lossarnach and
   advanced all but one Regular, with ten Shadow Regulars and the Witch-king in Osgiliath.

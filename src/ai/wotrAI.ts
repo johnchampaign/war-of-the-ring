@@ -1549,7 +1549,13 @@ function armyMoveScore(state: GameState, actor: Side, from: RegionId, to: Region
   // Refined (report 4c5e6k0n373s0a05: "a bit too blunt"): what decides is the garrison
   // it marches on, and Companions — Captains of the West — count as strength.
   const fpStrength = actor === 'fp' ? unitCount(state, from) + state.regions[from]!.characters.filter((c) => FP_COMPANIONS.has(c)).length : 0;
-  if (target && !(actor === 'fp' && settlementCtrl(state, target) === enemy && held(target) && fpStrength < unitCount(state, target))) {
+  // …and only within six regions of it: an Army that far away will not get there in this
+  // game, and the pull only moved it for nothing. The Grey Havens' Elite and Leader
+  // stepped to Harlindon, "one region closer" to an empty Minas Morgul twelve away (report
+  // ovvqr38c2w4nls4k). A/B on aff7339, FP wins vs the heuristic Shadow, f1 / f2 / f3:
+  // 1120 -> 1158, 1150 -> 1145, 1135 -> 1161; +639 -580 of 6000 (z 1.7).
+  const farOff = actor === 'fp' && !!target && dist(from, target) > 6;
+  if (target && !farOff && !(actor === 'fp' && settlementCtrl(state, target) === enemy && held(target) && fpStrength < unitCount(state, target))) {
     const open = settlementCtrl(state, target) === enemy && !held(target);
     s += -(dist(to, target) - dist(from, target)) * (open ? 20 : 12) * (pressing ? 1.5 : 1);
     if (to === target) s += 30;

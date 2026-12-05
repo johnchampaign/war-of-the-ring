@@ -1,6 +1,7 @@
 #!/usr/bin/env vite-node
 // probe-ai-1204.mjs — Gandalf the White and weak Armies (report usbyp13ftve00rym), and
-//  Minas Tirith's garrison after a win next door (report 1zp3b5jd1fucxkkx).
+//  Minas Tirith's garrison after a win next door (report 1zp3b5jd1fucxkkx), and the Grey
+//  Havens' Elves wandering after a far target (report ovvqr38c2w4nls4k).
 //  "I have killed GTW twice now when he was with a lone reg in Carrock." A Companion scored
 //  18 for joining any Free Peoples Army, however weak and however close the Shadow, and
 //  nothing made him leave one. Now nobody joins an Army a nearby Shadow Army outweighs two
@@ -99,6 +100,23 @@ console.log('\n=== Minas Tirith keeps a garrison that can face Osgiliath ===');
   const a = mt({});
   const g = a.move?.units?.gondor ?? {};
   check('nobody next door: all but one Regular advance, as before', a.advance === true && (g.regular ?? 0) === 2 && g.elite === 1, show(a));
+}
+
+// Report ovvqr38c2w4nls4k: "Sometimes the elves will leave GH, but not go anywhere
+// meaningful." An Army die's second move sent the Grey Havens' Elite and Leader to
+// Harlindon: one region closer to an empty Minas Morgul, twelve away.
+console.log('\n=== The Grey Havens do not march on a target across the map ===');
+{
+  const s = startGame(createGame({ seed: 4 }));
+  s.phase = 'actionResolution'; s.currentPlayer = 'fp';
+  s.nations.elves.step = 0; s.nations.elves.active = true; s.nations.sauron.step = 0; s.nations.sauron.active = true;
+  s.regions['minas-morgul'].units = {}; s.regions['minas-morgul'].nazgul = 0; s.regions['minas-morgul'].characters = [];
+  s.regions['ered-luin'].units = {};
+  s.pendingChoice = { owner: 'fp', kind: 'armyMove2' };
+  const legal = [{ kind: 'armyMove2', done: true },
+    ...['harlindon', 'forlindon', 'tower-hills', 'ered-luin'].map((to) => ({ kind: 'armyMove2', from: 'grey-havens', to }))];
+  const a = chooseAction(s, 'fp', legal, new Rng(1));
+  check('Minas Morgul empty, twelve regions off: the Elves stay home', a.done === true, show(a));
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nall checks passed');
