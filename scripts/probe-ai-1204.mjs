@@ -1,5 +1,6 @@
 #!/usr/bin/env vite-node
-// probe-ai-1204.mjs — Gandalf the White and weak Armies (report usbyp13ftve00rym).
+// probe-ai-1204.mjs — Gandalf the White and weak Armies (report usbyp13ftve00rym), and
+//  Minas Tirith's garrison after a win next door (report 1zp3b5jd1fucxkkx).
 //  "I have killed GTW twice now when he was with a lone reg in Carrock." A Companion scored
 //  18 for joining any Free Peoples Army, however weak and however close the Shadow, and
 //  nothing made him leave one. Now nobody joins an Army a nearby Shadow Army outweighs two
@@ -66,6 +67,38 @@ console.log('\n=== …but still joins an Army that can hold ===');
   const moves = gtwMoves(legal);
   const a = chooseAction(s, 'fp', moves, new Rng(5));
   check('six hits in the Carrock: he joins', a.kind === 'moveCharacter' && a.to === 'carrock', show(a));
+}
+
+// Report 1zp3b5jd1fucxkkx: "the FP AI will fight a battle outside of a siege (for example,
+// MT to Lossarnach) and then win and advance too many forces, leaving the stronghold
+// vulnerable." Minas Tirith (3 Regulars, 1 Elite, 1 Leader) beat Lossarnach and sent all but
+// one Regular forward, with ten Shadow Regulars and the Witch-king in Osgiliath next door.
+const mt = (osgiliath) => {
+  const s = startGame(createGame({ seed: 4 }));
+  s.phase = 'actionResolution'; s.currentPlayer = 'fp';
+  s.nations.sauron.step = 0; s.nations.sauron.active = true; s.nations.gondor.step = 0; s.nations.gondor.active = true;
+  s.regions['minas-tirith'].units = { gondor: { regular: 3, elite: 1 } }; s.regions['minas-tirith'].leaders = 1;
+  s.regions['osgiliath'].units = osgiliath; s.regions['osgiliath'].nazgul = 1;
+  s.regions['lossarnach'].units = {};
+  s.pendingChoice = { owner: 'fp', kind: 'advanceChoice', data: { from: 'minas-tirith', to: 'lossarnach' } };
+  return chooseAction(s, 'fp', [{ kind: 'advanceChoice', advance: true }, { kind: 'advanceChoice', advance: false }], new Rng(1));
+};
+
+console.log('\n=== Minas Tirith keeps a garrison that can face Osgiliath ===');
+{
+  const a = mt({ sauron: { regular: 10, elite: 0 } });
+  const g = a.move?.units?.gondor ?? {};
+  check('ten Regulars next door: the Elite and one Regular stay, two Regulars advance',
+    a.advance === true && (g.regular ?? 0) === 2 && !g.elite, show(a));
+}
+{
+  const a = mt({ sauron: { regular: 14, elite: 3 } });
+  check('twenty hits next door: nobody leaves', a.advance === false, show(a));
+}
+{
+  const a = mt({});
+  const g = a.move?.units?.gondor ?? {};
+  check('nobody next door: all but one Regular advance, as before', a.advance === true && (g.regular ?? 0) === 2 && g.elite === 1, show(a));
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nall checks passed');

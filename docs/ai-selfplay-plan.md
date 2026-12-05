@@ -110,6 +110,24 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-04, the FP garrison after a win next to its Stronghold, flat; shipped
+  2026-12-05 by choice.** Report 1zp3b5jd1fucxkkx: Minas Tirith beat Lossarnach and
+  advanced all but one Regular, with ten Shadow Regulars and the Witch-king in Osgiliath.
+  Paired A/B on b3d70df, FP wins vs the heuristic Shadow, 2000 games per seed family.
+  Every gate counter was 0 in all 12 runs.
+
+  | change | f1 / f2 | flips | verdict |
+  |---|---|---|---|
+  | base | 1131 / 1137 | | |
+  | keep home hits × walls ≥ the biggest adjacent Shadow Army | 1118 / 1149 | +70 −71 | flat |
+  | …≥ half of it | 1120 / 1150 | +63 −61 | flat; **shipped** |
+
+  - Elites stay first (two hits each). The Army just beaten doesn't count, and a
+    Stronghold's walls double the garrison.
+  - John chose to ship the half version for the human opponent: log mining
+    (2026-08-30) found that walking into an emptied Stronghold was the biggest human
+    exploit of the FP AI. Against CWOTR (60 FP-side games) 39 → 39, no flips.
+    Probe: `scripts/probe-ai-1204.mjs`.
 - **2026-12-03, FP heroes and weak Armies, flat; shipped 2026-12-04 by choice.** Report usbyp13ftve00rym: the FP AI
   flew Gandalf the White to a lone Regular in the Carrock and lost him there. Paired A/B
   on e368d09, FP wins vs the heuristic Shadow, 2000 games per seed family. Every gate

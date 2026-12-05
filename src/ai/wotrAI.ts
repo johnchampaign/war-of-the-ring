@@ -331,6 +331,40 @@ function garrisonWorthy(state: GameState, actor: Side, from: RegionId): boolean 
   return enemyNear(state, from, actor === 'fp' ? 'shadow' : 'fp', 4);
 }
 
+/** The Free Peoples' advance out of a VP Settlement after a win, holding back the hits the
+ *  biggest Shadow Army next door (not the one just beaten) calls for — see 'advanceChoice'.
+ *  'stay' when nobody can be spared, null when there is no such Army or everyone may go. */
+function advanceKeepingHome(state: GameState, from: RegionId, to: RegionId): WotrAction | 'stay' | null {
+  const hits = (id: RegionId) => Object.values(state.regions[id]!.units).reduce((t, u) => t + (u?.regular ?? 0) + 2 * (u?.elite ?? 0), 0);
+  let threat = 0;
+  for (const a of REGIONS[from]!.adjacency as RegionId[]) if (a !== to && armyThreatens(state, a, 'shadow', from, true)) threat = Math.max(threat, hits(a));
+  if (threat === 0) return null;
+  let need = Math.ceil(threat / ((REGIONS[from]!.settlement === 'Stronghold' ? 2 : 1) * 2));
+  const r = state.regions[from]!;
+  const nations = (Object.keys(r.units) as Nation[]).filter((n) => FP.has(n) && (r.units[n]!.regular + r.units[n]!.elite) > 0);
+  const left = new Map(nations.map((n) => [n, { regular: r.units[n]!.regular, elite: r.units[n]!.elite }]));
+  for (const u of left.values()) while (need > 0 && u.elite > 0) { u.elite--; need -= 2; }
+  for (const u of left.values()) while (need > 0 && u.regular > 0) { u.regular--; need -= 1; }
+  const units: NonNullable<MoveSel['units']> = {};
+  let moving = 0, total = 0;
+  for (const n of nations) {
+    const u = left.get(n)!;
+    total += r.units[n]!.regular + r.units[n]!.elite;
+    moving += u.regular + u.elite;
+    const m: { regular?: number; elite?: number } = {};
+    if (u.regular > 0) m.regular = u.regular;
+    if (u.elite > 0) m.elite = u.elite;
+    if (m.regular || m.elite) units[n] = m;
+  }
+  if (moving === 0) return 'stay';
+  if (moving === total) return null;
+  const move: MoveSel = { units };
+  if (r.leaders) move.leaders = r.leaders;
+  const mine = r.characters.filter((c) => !SHADOW_CHARS.has(c));
+  if (mine.length) move.characters = mine;
+  return { kind: 'advanceChoice', advance: true, move };
+}
+
 /** Split a chosen whole-army move so it leaves a one-unit garrison behind when the
  *  origin is a VP Settlement we control with an enemy army within reach — otherwise
  *  vacating it hands the enemy a free capture. Conservative: only plain moveArmy
@@ -2126,6 +2160,18 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       if (owner === 'fp' && adv.kind === 'advanceChoice' && adv.advance && (REGIONS[d.from]!.vp ?? 0) > 0 && settlementCtrl(state, d.from) === 'fp'
         && (Object.keys(state.regions[d.from]!.units) as Nation[]).reduce((t, n) => t + (FP.has(n) ? state.regions[d.from]!.units[n]!.regular + state.regions[d.from]!.units[n]!.elite : 0), 0) <= 1) {
         return legal.find((a) => a.kind === 'advanceChoice' && !a.advance) ?? adv;
+      }
+      // …and keep enough at home to face the biggest Shadow Army next door: home hits
+      // (Regular 1, Elite 2) times the walls (a Stronghold doubles) at least half its hits.
+      // Elites hold first. Report 1zp3b5jd1fucxkkx: Minas Tirith won at Lossarnach and
+      // marched all but one Regular out with ten Shadow units and the Witch-king in
+      // Osgiliath. A/B on b3d70df, 4000 games vs the heuristic Shadow: FP wins 2268 -> 2270
+      // (flat; the whole threat, 2267). Shipped for the human opponent, who walks into an
+      // emptied Stronghold (John, 2026-12-05).
+      if (owner === 'fp' && adv.kind === 'advanceChoice' && adv.advance && garrisonWorthy(state, owner, d.from)) {
+        const hold = advanceKeepingHome(state, d.from, d.to);
+        if (hold === 'stay') return legal.find((a) => a.kind === 'advanceChoice' && !a.advance) ?? adv;
+        if (hold) return hold;
       }
       if (adv.kind === 'advanceChoice' && adv.advance && garrisonWorthy(state, owner, d.from)) {
         const r = state.regions[d.from]!;
