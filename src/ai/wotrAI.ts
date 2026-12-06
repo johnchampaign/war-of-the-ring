@@ -2265,7 +2265,22 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
     case 'retreatTo': { // retreat toward a friendly Settlement if possible
       const me: Side = state.pendingChoice!.owner;
       const friendly = legal.find((a) => a.kind === 'retreatTo' && settlementCtrl(state, a.region) === me);
-      return friendly ?? legal[0]!;
+      if (friendly) return friendly;
+      // Otherwise, not simply the first region listed: join a friendly Army, stay
+      // next to the side's own Victory-point Settlements, and keep away from enemy
+      // Armies (report ovvqr38c2w4nls4k: the North fled the Shire to Evendim rather
+      // than Tower Hills, beside the Grey Havens).
+      const foe: Side = me === 'fp' ? 'shadow' : 'fp';
+      const opts = legal.filter((a): a is Extract<WotrAction, { kind: 'retreatTo' }> => a.kind === 'retreatTo');
+      const score = (r: RegionId) => {
+        let v = armyHere(state, r, me) ? 20 : 0;
+        for (const a of REGIONS[r]!.adjacency as RegionId[]) {
+          if (settlementCtrl(state, a) === me && (REGIONS[a]!.vp ?? 0) > 0) v += 5 * REGIONS[a]!.vp;
+          if (armyHere(state, a, foe)) v -= 5;
+        }
+        return v;
+      };
+      return opts.length ? opts.reduce((b, a) => (score(a.region) > score(b.region) ? a : b), opts[0]!) : legal[0]!;
     }
     case 'preCombatRetreat': { // Scouts: retreat toward a friendly Settlement if possible
       const me: Side = state.pendingChoice!.owner;

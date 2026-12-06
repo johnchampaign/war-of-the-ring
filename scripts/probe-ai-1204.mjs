@@ -119,5 +119,21 @@ console.log('\n=== The Grey Havens do not march on a target across the map ===')
   check('Minas Morgul empty, twelve regions off: the Elves stay home', a.done === true, show(a));
 }
 
+// Same report: beaten in the Shire, the North fell back to Evendim — the first
+// region listed — rather than Tower Hills, next to the Grey Havens.
+console.log('\n=== A beaten Army retreats next to its own Settlements ===');
+{
+  const s = startGame(createGame({ seed: 4 }));
+  s.phase = 'actionResolution'; s.currentPlayer = 'shadow';
+  s.regions['the-shire'].units = { north: { regular: 1, elite: 1 } }; s.regions['the-shire'].control = null;
+  s.regions['buckland'].units = { isengard: { regular: 4, elite: 0 } };
+  for (const r of ['evendim', 'old-forest', 'south-ered-luin', 'tower-hills']) s.regions[r].units = {};
+  s.pendingCombat = { from: 'buckland', to: 'the-shire', attacker: 'shadow' };
+  s.pendingChoice = { owner: 'fp', kind: 'retreatTo' };
+  const legal = ['evendim', 'old-forest', 'south-ered-luin', 'tower-hills'].map((region) => ({ kind: 'retreatTo', region }));
+  const a = chooseAction(s, 'fp', legal, new Rng(1));
+  check('no friendly Settlement offered: Tower Hills, beside the Grey Havens', a.region === 'tower-hills', show(a));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nall checks passed');
 process.exit(failures ? 1 : 0);
