@@ -11,8 +11,9 @@ import { HuntInfoModal } from './HuntInfoModal';
 import { useCardArt, backId } from './artCache';
 import { RollRow, CardRollRows } from './combatDice';
 import { NoticeText } from './NoticePopup';
+import { BattleSummary } from './BattlePopup';
 import { CardZoom } from './HandStrip';
-import type { GameState, Side, Nation } from '../engine/types';
+import type { BattleRecord, GameState, Side, Nation } from '../engine/types';
 import { eliteHasReplacement, preCombatRetreatBlocked } from '../engine/combat';
 import { combatModsFor } from '../engine/combatCards';
 import type { WotrAction } from '../adapter/wotrAction';
@@ -106,10 +107,12 @@ export function modalDecisions(view: GameState | null | undefined, actions: Wotr
     && a.kind !== 'retreatTo' && a.kind !== 'preCombatRetreat' && a.kind !== 'eaglesRefuge' && a.kind !== 'cardRetreat');
 }
 
-export function DecisionModal({ view, you, actions, onAction, yourTurn, undo, context }: {
+export function DecisionModal({ view, you, actions, onAction, yourTurn, undo, context, battle }: {
   view: GameState; you: Side; actions: WotrAction[]; onAction: (a: WotrAction) => void; yourTurn: boolean;
   /** What just happened that this question follows from — a card's roll (title + text). */
   context?: Array<{ seq: number; title?: string; msg: string }>;
+  /** The battle this End of Battle question follows from, not yet shown to the player. */
+  battle?: BattleRecord | null;
   // When set, an Undo control is shown INSIDE the modal — the modal's backdrop
   // otherwise covers the status-bar Undo button, so a decision (e.g. Gandalf's
   // "draw a card?") would trap the player with no way to back out.
@@ -149,6 +152,14 @@ export function DecisionModal({ view, you, actions, onAction, yourTurn, undo, co
         {context && context.length > 0 && (
           <div data-testid="decision-context" style={{ background: '#2a2418', border: '1px solid #5a4a2a', borderRadius: 6, padding: '6px 9px', margin: '8px 0 0', fontSize: 13, color: '#e8dcc0' }}>
             {context.map((n) => <div key={n.seq}>{n.title ? <b>{n.title}: </b> : null}<NoticeText msg={n.msg} /></div>)}
+          </div>
+        )}
+        {/* The battle just fought, shown WITH the "advance?" question: its result popup
+            waits for open questions to clear, so the victor was asked to advance before
+            seeing the last round's dice and what the battle cost. */}
+        {battle && choice && (
+          <div data-testid="decision-battle" style={{ background: '#241f15', border: '1px solid #5a4a2a', borderRadius: 8, padding: '8px 10px' }}>
+            <BattleSummary b={battle} you={choice.owner} />
           </div>
         )}
         {choice && <div style={{ fontSize: 16, fontWeight: 700, margin: '10px 0 4px' }}>

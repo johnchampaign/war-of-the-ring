@@ -19,6 +19,52 @@ export const battleResultPending = (view: GameState, seen: number): boolean =>
 const nextBattle = (view: GameState, seen: number): BattleRecord | undefined =>
   (view.recentBattles ?? []).find((b) => b.seq > seen) ?? view.lastBattle;
 
+/** What a finished battle came to: the final round's dice, each side's losses and the
+ *  result. The popup's body — and shown WITH the End of Battle "advance?" question, so
+ *  the victor sees what the battle cost before deciding (player report xii40i6kyftpudor). */
+export function BattleSummary({ b, you }: { b: BattleRecord; you?: Side | null }) {
+  return (
+    <>
+    <div style={{ fontSize: 13, color: '#e6b85a', fontVariant: 'small-caps', letterSpacing: 1, marginBottom: 6 }}>
+      ⚔ {b.siege ? 'Siege' : 'Battle'} — {b.rounds} round{b.rounds === 1 ? '' : 's'}
+    </div>
+    <div style={{ fontSize: 14, marginBottom: 8 }}>
+      <b style={{ color: b.attacker === 'fp' ? '#7fb6e6' : '#e6857f' }}>{sideName(b.attacker)}</b> attacked{' '}
+      <b>{rName(b.to)}</b> <span style={{ color: '#998' }}>(from {rName(b.from)})</span>
+    </div>
+    {/* The final round's dice. Earlier rounds show in the battle modal while a
+        decision is open, but a round that needed no decision went by unseen — the
+        battle simply ended (player reports 4m615j1m2h4p3r6b, 120y1m0p3h6f5h01). */}
+    {(b.atkRoll || b.defRoll || b.cardRolls?.length) && (
+      <div style={{ margin: '6px 0' }} data-testid="battle-final-roll">
+        <div style={{ fontSize: 11, color: '#887', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 }}>Round {b.rounds} roll</div>
+        <RollRow label="Attacker" roll={b.atkRoll} color={b.attacker === 'fp' ? '#7fb6e6' : '#e6857f'} />
+        <RollRow label="Defender" roll={b.defRoll} color={b.attacker === 'fp' ? '#e6857f' : '#7fb6e6'} />
+        <CardRollRows rolls={b.cardRolls} round={b.atkRoll || b.defRoll ? b.rounds - 1 : undefined} />
+      </div>
+    )}
+    <div style={{ fontSize: 13, margin: '8px 0', color: '#cbbf9a' }}>
+      {/* UNITS REMOVED, which is not the same as hits scored: an Elite absorbs a
+          hit by being reduced to a Regular and stays on the board (p.30). A player
+          compared these against the log's hit counts and read the difference as a
+          bug, so the label now says what is being counted. */}
+      <span title="Units removed from the board. An Elite absorbing a hit is reduced to a Regular and is NOT removed, so this can be lower than the hits scored.">
+        Units lost — Attacker: <b style={{ color: b.atkLosses ? '#e88' : '#9a9' }}>{b.atkLosses}</b> · Defender: <b style={{ color: b.defLosses ? '#e88' : '#9a9' }}>{b.defLosses}</b>
+        <span style={{ color: '#776', fontSize: 11 }}> (an Elite reduced to a Regular is not a loss)</span>
+      </span>
+    </div>
+    {/* Coloured from the VIEWER's side: green when you came out ahead, red when your
+        opponent did, neutral when nobody did (player reports 036q6t2x10101p28,
+        5j0r5a4k5b2t4q1l: a Free Peoples player storming Moria saw it in red). */}
+    {(() => {
+      const good = b.victor == null || !you ? null : b.victor === you;
+      const tone = good === null ? { background: '#2e2a20', color: '#e6dcc0' } : good ? { background: '#1d3320', color: '#bfe6bf' } : { background: '#5a1f1f', color: '#ffb3b3' };
+      return <div style={{ fontSize: 14, fontWeight: 700, padding: '6px 8px', borderRadius: 8, textAlign: 'center', ...tone }} data-testid="battle-outcome">{b.outcome}</div>;
+    })()}
+    </>
+  );
+}
+
 export function BattlePopup({ view, seen, onSeen, you }: { view: GameState; seen: number; onSeen: (seq: number) => void;
   /** The viewer's side, to colour the result as a win or a loss for THEM. */
   you?: Side | null }) {
@@ -29,42 +75,7 @@ export function BattlePopup({ view, seen, onSeen, you }: { view: GameState; seen
   return (
     <div style={backdrop} onClick={() => onSeen(b.seq)}>
       <div style={card} onClick={(e) => e.stopPropagation()}>
-        <div style={{ fontSize: 13, color: '#e6b85a', fontVariant: 'small-caps', letterSpacing: 1, marginBottom: 6 }}>
-          ⚔ {b.siege ? 'Siege' : 'Battle'} — {b.rounds} round{b.rounds === 1 ? '' : 's'}
-        </div>
-        <div style={{ fontSize: 14, marginBottom: 8 }}>
-          <b style={{ color: b.attacker === 'fp' ? '#7fb6e6' : '#e6857f' }}>{sideName(b.attacker)}</b> attacked{' '}
-          <b>{rName(b.to)}</b> <span style={{ color: '#998' }}>(from {rName(b.from)})</span>
-        </div>
-        {/* The final round's dice. Earlier rounds show in the battle modal while a
-            decision is open, but a round that needed no decision went by unseen — the
-            battle simply ended (player reports 4m615j1m2h4p3r6b, 120y1m0p3h6f5h01). */}
-        {(b.atkRoll || b.defRoll || b.cardRolls?.length) && (
-          <div style={{ margin: '6px 0' }} data-testid="battle-final-roll">
-            <div style={{ fontSize: 11, color: '#887', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 }}>Round {b.rounds} roll</div>
-            <RollRow label="Attacker" roll={b.atkRoll} color={b.attacker === 'fp' ? '#7fb6e6' : '#e6857f'} />
-            <RollRow label="Defender" roll={b.defRoll} color={b.attacker === 'fp' ? '#e6857f' : '#7fb6e6'} />
-            <CardRollRows rolls={b.cardRolls} round={b.atkRoll || b.defRoll ? b.rounds - 1 : undefined} />
-          </div>
-        )}
-        <div style={{ fontSize: 13, margin: '8px 0', color: '#cbbf9a' }}>
-          {/* UNITS REMOVED, which is not the same as hits scored: an Elite absorbs a
-              hit by being reduced to a Regular and stays on the board (p.30). A player
-              compared these against the log's hit counts and read the difference as a
-              bug, so the label now says what is being counted. */}
-          <span title="Units removed from the board. An Elite absorbing a hit is reduced to a Regular and is NOT removed, so this can be lower than the hits scored.">
-            Units lost — Attacker: <b style={{ color: b.atkLosses ? '#e88' : '#9a9' }}>{b.atkLosses}</b> · Defender: <b style={{ color: b.defLosses ? '#e88' : '#9a9' }}>{b.defLosses}</b>
-            <span style={{ color: '#776', fontSize: 11 }}> (an Elite reduced to a Regular is not a loss)</span>
-          </span>
-        </div>
-        {/* Coloured from the VIEWER's side: green when you came out ahead, red when your
-            opponent did, neutral when nobody did (player reports 036q6t2x10101p28,
-            5j0r5a4k5b2t4q1l: a Free Peoples player storming Moria saw it in red). */}
-        {(() => {
-          const good = b.victor == null || !you ? null : b.victor === you;
-          const tone = good === null ? { background: '#2e2a20', color: '#e6dcc0' } : good ? { background: '#1d3320', color: '#bfe6bf' } : { background: '#5a1f1f', color: '#ffb3b3' };
-          return <div style={{ fontSize: 14, fontWeight: 700, padding: '6px 8px', borderRadius: 8, textAlign: 'center', ...tone }} data-testid="battle-outcome">{b.outcome}</div>;
-        })()}
+        <BattleSummary b={b} you={you} />
         <button style={btn} onClick={() => onSeen(b.seq)}>OK</button>
       </div>
     </div>

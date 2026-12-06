@@ -380,6 +380,25 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
   const rollContext = g.view?.pendingChoice && ROLL_QUESTIONS.has(g.view.pendingChoice.kind)
     ? (g.view.notices ?? []).filter((n) => n.seq > noticeSeen) : [];
   const markRollSeen = () => { if (rollContext.length) setNoticeSeen(Math.max(...rollContext.map((n) => n.seq))); };
+  // The same for a battle and its End of Battle "advance?" question: the result popup
+  // waits for open questions, so the victor was asked whether to advance before seeing
+  // the last round's dice and the losses (player report xii40i6kyftpudor). The result
+  // is shown with the question; once the question is answered it counts as seen.
+  const advanceBattle = (() => {
+    const ch = g.view?.pendingChoice, b = g.view?.lastBattle;
+    if (!ch || !b || b.seq <= battleSeen || !g.yourTurn || (ch.kind !== 'advanceChoice' && ch.kind !== 'relieveAdvance')) return null;
+    const d = ch.data as { from?: string; to?: string } | undefined;
+    return d?.from === b.from && d?.to === b.to ? b : null;
+  })();
+  const battleShownWithChoice = useRef(0);
+  if (advanceBattle) battleShownWithChoice.current = advanceBattle.seq;
+  useLayoutEffect(() => {
+    const shown = battleShownWithChoice.current;
+    if (!g.view || advanceBattle || shown <= battleSeen) return;
+    battleShownWithChoice.current = 0;
+    // An older battle still waiting keeps its own popup; this one then follows it.
+    if (shown === g.view.lastBattle?.seq && !(g.view.recentBattles ?? []).some((x) => x.seq > battleSeen && x.seq < shown)) setBattleSeen(shown);
+  }, [g.view, advanceBattle, battleSeen]);
   // After an UNDO the game's event numbers rewind, but these "seen" markers did not: the
   // next Hunt draw, battle or notice reused a number already marked seen, and its popup
   // never appeared (player reports 6z0a4u2v0d5z5e05 — an Orc Patrol Eye with no popup —
@@ -1654,7 +1673,7 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
             (player report: "the only option presented was keep the whole army forward").
             Every other decision falls through to submit unchanged. */}
         <DecisionModal view={g.view} you={g.you as Side} actions={g.legalActions} onAction={(a) => { markRollSeen(); return onDecisionAction(a); }} yourTurn={g.yourTurn}
-          context={rollContext}
+          context={rollContext} battle={advanceBattle}
           undo={undoCap?.canUndo ? { foreknowledge: !!undoCap.foreknowledge, onUndo: onUndoClick } : undefined} />
       </div>
       {/* Floating "Peek board" toggle (top-left) — shown whenever a blocking choice
