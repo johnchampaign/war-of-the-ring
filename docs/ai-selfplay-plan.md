@@ -126,6 +126,11 @@ Building CWOTR here takes local Makefile copies:
   - Against CWOTR (60 FP-side games), all five together: 41 → 41, flips +3 −3, so neutral.
   - The Leader-nationality half of y8goiziqkbfoa995 is the documented rules-spec deviation
     ("Free Peoples Leaders are not per-Nation"), unchanged.
+  - Leave-one-out (2026-12-07, same base and families): all five together 1153 / 1133 vs
+    base 1138 / 1138, flips +187 −177, so the combination does not lose. Dropping any one
+    fix never helped: Staff 0 / −1, Help Unlooked For −24 / +1 (f1 z −2.33, the card hold
+    is pulling its weight), At War +5 / −3, Moria 0 / 0, in-place −7 / −1. Nothing reverted.
+    Gate counters 0 in all 12 runs.
   - Probe: `scripts/probe-ai-1206.mjs`.
 - **2026-12-05, the FP west: far marches and retreat destinations.** Report
   ovvqr38c2w4nls4k: the Grey Havens' Elite and Leader stepped to Harlindon (an Army die's
