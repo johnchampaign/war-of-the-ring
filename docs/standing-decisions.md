@@ -34,6 +34,7 @@ otherwise leave it open as backlog. Add a line here whenever John makes a new ca
 | Athelas, Bilbo's Song and There Is Another Way are playable at 0 Corruption (Almanac rules the last two; Athelas has no play condition). The screen asks "heal nothing — play anyway?"; the AI never does. | 2026-11-23 |
 | The Nazgûl Strike! is always asked and may be declined outright ("you may"; Almanac notes the Shadow may not want the Hunt). Worn with Sorrow and Toil stays as is: no ruling, and declining it is never better. | 2026-11-23 |
 | ⚙ "Combat card question: every round" (off by default): the one setting that reaches the rules, as an explicit exception to the display-only settings rule. Online only; the client sends the player's own `setPreference` on their move, and the engine then asks that side for a Combat card every round, even holding none it can play, so the skip no longer tells the opponent about the hand. | 2026-11-23 |
+| Expansions (Lords of Middle-earth, Treebeard, Kings, Warriors): not scheduled. The base game stays the focus; expansions are a maybe-later wish, with no promise. Replies thank the player and say exactly that (report 6v61lv0ei9vwlnim). | 2026-12-07 |
 
 ## What still genuinely needs John
 
