@@ -21,6 +21,7 @@ import { characterDestinations } from '../engine/charMove';
 import { cardSplitBlockReason, dreadfulSpellsBestDice, stormcrowNations, wosesFitsWhole, wosesMoveFits } from '../engine/handlers/index';
 import { combatModsFor, type CombatMods } from '../engine/combatCards';
 import { SH_FORCE_DISCARD_UNLOCKS } from '../engine/persistent';
+import { getHandler } from '../engine/handlers/registry';
 
 // ————— Fellowship plan (docs/ai-fellowship-plan.md) ————————————————————————
 // A small, explicit machine that BIASES the scorer for a handful of Fellowship
@@ -208,6 +209,15 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
     // 200 games: 249 legal rest-heals refused, in 50 of them (a quarter of all games).
     // HEAL (fellowshipPlan): keep rest-declaring down to Corruption 2, not just
     // while ≥ 4 — the hysteresis half of the plan's heal state.
+    // In an unconquered Free Peoples City or Stronghold with no Progress banked, declaring
+    // in place costs nothing — the figure doesn't move — and heals 1 Corruption (or rouses
+    // a passive Nation), even under siege (report 7pr4b83n282x62sh: a besieged Lórien, where
+    // the re-roll test below turned the heal down).
+    if (state.fellowship.progress === 0 && isHealSettlement(state, state.fellowship.location)) {
+      const loc = state.fellowship.location, nat = REGIONS[loc]!.nation as Nation;
+      const here = declares.find((a) => a.target === loc);
+      if (here && (state.fellowship.corruption > 0 || !state.nations[nat].active)) return here;
+    }
     if (declares.length && (state.fellowship.corruption >= 4 || fellowshipPlan(state) === 'HEAL')) {
       const heals = declares.filter((a) => isHealSettlement(state, a.target) && noRerolls(a.target));
       if (heals.length) return closestToMordor(heals);
@@ -266,6 +276,17 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
     //   Progress >= 3: 1497 / 1468 (flat)   Progress >= 5: 1477 / 1448 (-45)
     //   a gain of 2 regions instead of 3: the base games exactly (never decides one)
     // A broad optimum, not a tuned edge: Progress 3 or 4 alike, waiting for 5 loses.
+    // Past a Shadow Stronghold on the road: when the Progress banked carries the figure
+    // beyond Moria (or Dol Guldur, Mount Gundabad), declare there, so a reveal can't set it
+    // down in the Stronghold (report c9fcvvwlkh391rf2: Progress 2 in Hollin, no declare).
+    if (state.fellowship.progress >= 1) {
+      const loc = state.fellowship.location;
+      const x = (['moria', 'dol-guldur', 'mount-gundabad'] as RegionId[]).find((r) => settlementCtrl(state, r) === 'shadow' && dist(loc, r) <= state.fellowship.progress && dist(loc, r) + toMordor(r) === toMordor(loc));
+      if (x) {
+        const past = declares.filter((a) => noRerolls(a.target) && dist(loc, a.target) > dist(loc, x) && dist(loc, x) + dist(x, a.target) === dist(loc, a.target) && toMordor(a.target) < toMordor(loc));
+        if (past.length) return closestToMordor(past);
+      }
+    }
     if (state.fellowship.progress >= 4) {
       const here = toMordor(state.fellowship.location);
       const gains = declares.filter((a) => noRerolls(a.target) && here - toMordor(a.target) >= 3);
@@ -585,6 +606,12 @@ const isHealSettlement = (state: GameState, id: RegionId): boolean => {
   const def = REGIONS[id]!;
   return (def.settlement === 'City' || def.settlement === 'Stronghold')
     && !!def.nation && FP.has(def.nation) && settlementCtrl(state, id) !== 'shadow';
+};
+/** The units in `id` whose Nation is At War — the only ones that may attack (rulebook, 'Entering War'):
+ *  an Army's other units stay behind. */
+const atWarUnits = (state: GameState, id: RegionId): number => {
+  const r = state.regions[id]!;
+  return (Object.keys(r.units) as Nation[]).filter((n) => state.nations[n].step === 0).reduce((t, n) => t + r.units[n]!.regular + r.units[n]!.elite, 0);
 };
 export const armyHere = (state: GameState, id: RegionId, side: Side): boolean => {
   const r = state.regions[id]!;
@@ -1113,7 +1140,9 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
         if (theirs === 0 || mine < theirs * 2) return -60;
         return (mine - theirs) * 8 + REGIONS[a.to]!.vp * 20 + 10;
       }
-      const fromU = unitCount(state, a.from), toU = unitCount(state, a.to);
+      // Only the units At War go in (report y8goiziqkbfoa995: four Dwarves not At War
+      // were counted, and one North Regular attacked two Southrons alone).
+      const fromU = atWarUnits(state, a.from), toU = unitCount(state, a.to);
       if (fromU < toU) return -50;                                     // don't attack uphill
       // Fortified targets (City first round, Stronghold siege every round) mean the
       // attacker hits on 6s while the defender hits on 5s — a near-even force just
@@ -1323,6 +1352,11 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
         const short = Math.max(0, fixed.reduce((t, [, n]) => t + n, 0) - pool.regular - pool.elite);
         if (short > 0) return 35 - combatCardValue(combatModsFor(a.cardId)) * 3 - waste * 8 - short * 8;
       }
+      // A card that is nothing but an attack, every one of them outmatched, is held: once
+      // played the attack must be made (report 33cvnu5qx834ecl2: Help Unlooked For sent
+      // one Regular against ten units).
+      const ts = getHandler(a.cardId)?.targets?.(state, actor) ?? [];
+      if (ts.length && ts.every((t) => t.mode === 'attack' && t.from && t.to && cardAttackOutmatched(state, t.from as RegionId, t.to as RegionId))) return 1;
       return 35 - combatCardValue(combatModsFor(a.cardId)) * 3 - waste * 8;
     }
     case 'forceDiscardCard':
@@ -1918,7 +1952,11 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       // Guide (reports 6i5t4m4t5g3w5o4y, 4m2o4b5x323q1i14, 0b6o1772366f0i44).
       const whiteAtOnce = state.dice.fp.includes('will')
         && ['saruman', 'witch-king', 'mouth-of-sauron'].some((m) => state.characters.entered.includes(m));
-      if ((damage >= 2 || (damage >= 1 && whiteAtOnce)) && state.fellowship.guide === 'gandalf-grey' && wouldCorrupt < 10) {
+      // Not while the Wizard's Staff is on the table: it leaves with him, unused (report
+      // u9n5tlpyfxsvmy41: "Wizards staff should always be utilized prior to Gandalf being
+      // sacrificed"). It can only stop a tile before the draw, so it can't be spent first.
+      if ((damage >= 2 || (damage >= 1 && whiteAtOnce)) && state.fellowship.guide === 'gandalf-grey' && wouldCorrupt < 10
+        && !state.cards.fp.table.includes('fp-char-08')) {
         const guide = legal.find((a) => a.kind === 'huntDamage' && a.mode === 'guide');
         if (guide) return guide;
       }
@@ -2449,7 +2487,7 @@ function chooseCharMove(state: GameState, legal: WotrAction[]): WotrAction {
 function cardAttackOutmatched(state: GameState, from: RegionId, to: RegionId): boolean {
   const sortieBox = sortieForce(state, from, 'shadow') ?? sortieForce(state, from, 'fp');
   if (sortieBox) return forceUnitCount(sortieBox) < unitCount(state, to) * 2;
-  const fromU = unitCount(state, from), toU = unitCount(state, to);
+  const fromU = atWarUnits(state, from), toU = unitCount(state, to);
   if (from === to) {
     const box = state.regions[to]!.siegeBox;
     const gar = box ? forceUnitCount(box) : 0;

@@ -110,6 +110,23 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-06, five FP report fixes, all flat; shipped by John's call.** Paired A/B on
+  8c06bef plus the retreat rule, FP wins vs the heuristic Shadow, 2000 games per seed family.
+
+  | change | report | f1 / f2 | flips | verdict |
+  |---|---|---|---|---|
+  | base | | 1138 / 1138 | | |
+  | Gandalf the Grey is not the Hunt casualty while the Wizard's Staff is on the table | u9n5tlpyfxsvmy41 | 1134 / 1135 | +14 −21 | flat; shipped |
+  | Help Unlooked For stays in hand when every attack it offers is outmatched | 33cvnu5qx834ecl2 | 1152 / 1127 | +105 −102 | flat; shipped |
+  | an attack's strength counts only units of Nations At War | y8goiziqkbfoa995 | 1131 / 1141 | +32 −36 | flat; shipped |
+  | with a Shadow-held Moria, Dol Guldur or Gundabad on the way and Progress to pass it, declare beyond it | c9fcvvwlkh391rf2 | 1140 / 1136 | +16 −16 | flat; shipped |
+  | at Progress 0 in an FP City or Stronghold, declare in place if it heals or activates, even next to a Shadow Army | 7pr4b83n282x62sh | 1138 / 1135 | +24 −27 | flat; shipped |
+
+  - John's call (2026-12-06): ship flat fixes that cure the reported behaviour.
+  - Against CWOTR (60 FP-side games), all five together: 41 → 41, flips +3 −3, so neutral.
+  - The Leader-nationality half of y8goiziqkbfoa995 is the documented rules-spec deviation
+    ("Free Peoples Leaders are not per-Nation"), unchanged.
+  - Probe: `scripts/probe-ai-1206.mjs`.
 - **2026-12-05, the FP west: far marches and retreat destinations.** Report
   ovvqr38c2w4nls4k: the Grey Havens' Elite and Leader stepped to Harlindon (an Army die's
   second move, "one region closer" to an empty Minas Morgul twelve away); the North
