@@ -276,6 +276,19 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
     //   Progress >= 3: 1497 / 1468 (flat)   Progress >= 5: 1477 / 1448 (-45)
     //   a gain of 2 regions instead of 3: the base games exactly (never decides one)
     // A broad optimum, not a tuned edge: Progress 3 or 4 alike, waiting for 5 loses.
+    // Shadow pieces in or beside the Fellowship's region: declare toward Mordor into a
+    // region clear of them and their neighbours, so the next Shadow move can't bring
+    // the Hunt's re-rolls (report si7lu8rdr28mxa3s: Progress 1 in Parth Celebrant, a
+    // Shadow Army and three Nazgûl next door, Eastemnet in reach).
+    if (state.fellowship.progress >= 1) {
+      const hunter = (r: RegionId): boolean => { const g = state.regions[r]!; return armyHere(state, r, 'shadow') || g.nazgul > 0 || g.characters.includes('witch-king'); };
+      const near = (r: RegionId): boolean => hunter(r) || (REGIONS[r]!.adjacency as RegionId[]).some(hunter);
+      const loc = state.fellowship.location;
+      if (near(loc)) {
+        const away = declares.filter((a) => noRerolls(a.target) && !near(a.target) && toMordor(a.target) < toMordor(loc));
+        if (away.length) return closestToMordor(away);
+      }
+    }
     // Past a Shadow Stronghold on the road: when the Progress banked carries the figure
     // beyond Moria (or Dol Guldur, Mount Gundabad), declare there, so a reveal can't set it
     // down in the Stronghold (report c9fcvvwlkh391rf2: Progress 2 in Hollin, no declare).

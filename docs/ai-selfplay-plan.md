@@ -123,6 +123,7 @@ Building CWOTR here takes local Makefile copies:
 
   - f3 = seed offset 200000, run for the declare fix because f1 (z −2.14) and f2 (z −0.41) disagreed.
   - Against CWOTR (60 FP-side games), the first three together: 41 → 44, flips +4 −1, so neutral to good.
+  - The declare fix on top (2026-12-09): CWOTR 44 → 43, flips +0 −1, so neutral; shipped as the report's fix.
   - Not changed: drawing with six cards in hand (report 4l31jnp3i0kgt45m). Of 400 random hands only
     3 drew at all, each with no useful card, so a draw-penalty knob changed nothing.
   - Probe: `scripts/probe-ai-1208.mjs`.

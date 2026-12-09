@@ -4,6 +4,8 @@
 //    cannot save: it cancels a hit only when two or more land.
 //  dzsllgpjerggwvvr: Wisdom of Elrond went to the Dwarves, the first Nation listed.
 //  w97su37y6buah38k: Éomer, Son of Éomund recruited in the Folde, not Helm's Deep.
+//  si7lu8rdr28mxa3s: Progress 1 in Parth Celebrant beside a Shadow Army and three
+//    Nazgûl; no declare in Eastemnet, nearer Mordor and clear of them.
 import { Rng } from 'digital-boardgame-framework';
 import { createGame } from '../src/engine/setup.ts';
 import { startGame, wotrAdapter } from '../src/adapter/wotrAdapter.ts';
@@ -61,6 +63,22 @@ console.log('\n=== Éomer recruits in Helm\'s Deep ===');
   s.regions['helms-deep'].units = { rohan: { regular: 10, elite: 0 } };
   const c = pick(['folde', 'edoras', 'helms-deep', 'westemnet']);
   check('Helm\'s Deep full (10 units): Edoras', c.region === 'edoras', show(c));
+}
+
+console.log('\n=== Declare away from the Shadow, toward Mordor ===');
+{
+  const s = fresh();
+  s.phase = 'fellowship';
+  s.fellowship.location = 'parth-celebrant'; s.fellowship.progress = 1; s.fellowship.hidden = true;
+  s.regions['south-anduin-vale'].units = { sauron: { regular: 6, elite: 3 } }; s.regions['south-anduin-vale'].nazgul = 3;
+  s.flags.fellowshipDeclaredThisTurn = false; s.flags.fellowshipDeclaredOrMovedThisTurn = false;
+  const legal = wotrAdapter.legalActions(s, 'fp');
+  const a = chooseAction(s, 'fp', legal, new Rng(1));
+  check('a declare is offered in Eastemnet', legal.some((x) => x.kind === 'declareFellowship' && x.target === 'eastemnet'));
+  check('declared in Eastemnet', a.kind === 'declareFellowship' && a.target === 'eastemnet', show(a));
+  s.regions['south-anduin-vale'].units = {}; s.regions['south-anduin-vale'].nazgul = 0;
+  const b = chooseAction(s, 'fp', wotrAdapter.legalActions(s, 'fp'), new Rng(1));
+  check('no Shadow nearby: no declare at Progress 1', b.kind === 'skipFellowshipPhase', show(b));
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nall checks passed');
