@@ -1811,6 +1811,14 @@ const FP_COMPANIONS = new Set(['gandalf-grey', 'strider', 'boromir', 'legolas', 
 // "Captain of the West" Companions add a Combat die to a Free Peoples Army (combat.ts).
 const SHARED_BONUS_CAPTAINS = new Set(['gandalf-grey', 'strider', 'boromir', 'legolas', 'gimli', 'aragorn']);
 
+/** Hits a side's force in the current battle can take: a Regular 1, an Elite 2. */
+function battleHp(state: GameState, side: Side): number {
+  const pc = state.pendingCombat!;
+  const region = side === pc.attacker ? pc.from : pc.to;
+  const f: Force = pc.boxed === side ? state.regions[region]!.siegeBox! : state.regions[region]!;
+  return Object.entries(f.units).reduce((t, [n, u]) => t + (sideOfNation(n as Nation) === side ? u!.regular + 2 * u!.elite : 0), 0);
+}
+
 function combatCardValue(m: CombatMods | null): number {
   if (!m) return 0;
   // NB the additional-attack cards (Sudden Strike / Charge / We Come to Kill) carry no
@@ -1873,6 +1881,10 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
         // keeps it there for its Hunt use until that trade-off is measured (A/B).
         if (state.cards.shadow.table.includes(a.cardId) && !state.cards.shadow.hand.includes(a.cardId)) continue;
         const mods = combatModsFor(a.cardId);
+        // Shield-wall cancels a hit only when two or more land, so an Army with one hit
+        // left falls anyway; the card (Faramir's Rangers, there) was thrown away (report
+        // q0ljwtmibwy798vp: "never play shield wall unless they have at least 2 units").
+        if (pc && mods?.cancelHitsMinEnemyHits && battleHp(state, owner) <= 1) continue;
         if (owner === 'shadow' && pc && mods?.symmetricBonus && sharedBonusEdge(state, owner, mods) <= 0) continue;
         // Never from inside a besieged Stronghold: the attacker's 6s become 4s or 3s, and
         // the card is spent on a fight the garrison has nearly always lost already
@@ -2505,6 +2517,13 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
   const target = campaignTarget(state, owner);
   const score = (a: typeof ets[number]): number => {
     if (a.done) return -1;                                            // stop multi-move only if nothing better
+    // Wisdom of Elrond: Gondor, Rohan, the North, then the Dwarves. Every Nation scored
+    // the same, so the first one listed, the Dwarves, always won (report
+    // dzsllgpjerggwvvr: "Gondor is the biggest target and has a lot of reinforcements").
+    if (a.card === 'fp-str-08' && a.nation) {
+      if (state.nations[a.nation].step === 0) return 0;
+      return 10 + (({ gondor: 5, rohan: 4, north: 3, dwarves: 2, elves: 1 } as Record<string, number>)[a.nation] ?? 0);
+    }
     // There Is Another Way (Gollum): hide is a safe benefit; moving pushes but risks the Hunt.
     if (a.mode === 'hide') return 50;
     if (a.mode === 'none') return 5;
@@ -2642,7 +2661,12 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
       // into a full Morannon — report 3t5w710l563l4s4t). Shadow only.
       const room = owner === 'shadow' ? STACKING_LIMIT - unitCount(state, a.region as RegionId) : 99;
       const spill = room <= 0 ? 40 : room < 2 ? 6 : 0;
-      return 20 - (target ? dist(a.region, target) : 0) + (a.figure === 'elite' ? 0.5 : 0) - spill;
+      // Riders of Théoden and Éomer recruit at Helm's Deep, then Edoras, while they have
+      // room: Rohan's Stronghold and City, not the region nearest the campaign target
+      // (report w97su37y6buah38k: Éomer's Elite and Leader went to the Folde).
+      const seat = (a.card === 'fp-str-16' || a.card === 'fp-str-23') && unitCount(state, a.region as RegionId) < STACKING_LIMIT
+        ? (({ 'helms-deep': 30, edoras: 25 } as Record<string, number>)[a.region] ?? 0) : 0;
+      return 20 - (target ? dist(a.region, target) : 0) + (a.figure === 'elite' ? 0.5 : 0) - spill + seat;
     }
     return 10;
   };

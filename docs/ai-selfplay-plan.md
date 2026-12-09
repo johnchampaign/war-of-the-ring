@@ -110,6 +110,22 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-08, four FP report fixes from one playtester.** Paired A/B on 270e784 (adca959's AI),
+  FP wins vs the heuristic Shadow, 2000 games per seed family. Gate counters 0 in all 24 runs.
+
+  | change | report | f1 / f2 / f3 | flips | verdict |
+  |---|---|---|---|---|
+  | base | | 1153 / 1133 / 1160 | | |
+  | Shield-wall (Faramir's Rangers) stays in hand when the Army has 1 Health or less, since it cancels a hit only when two land | q0ljwtmibwy798vp | 1150 / 1137 | +152 −151 | flat; shipped |
+  | Wisdom of Elrond ranks Gondor, Rohan, the North, the Dwarves (was: first listed, the Dwarves) | dzsllgpjerggwvvr | 1173 / 1168 | +288 −233 (z 2.4) | **+55 of 4000; shipped** |
+  | Rohan recruit cards (Riders of Théoden, Éomer) take Helm's Deep, then Edoras, while there is room | w97su37y6buah38k | 1152 / 1148 | +127 −113 | flat; shipped |
+  | at Progress 1+ with Shadow Army or Nazgûl in or next to the Fellowship, declare toward Mordor clear of them | si7lu8rdr28mxa3s | 1131 / 1129 / 1166 | +134 −154 (z −1.2) | flat over 6000; shipped separately |
+
+  - f3 = seed offset 200000, run for the declare fix because f1 (z −2.14) and f2 (z −0.41) disagreed.
+  - Against CWOTR (60 FP-side games), the first three together: 41 → 44, flips +4 −1, so neutral to good.
+  - Not changed: drawing with six cards in hand (report 4l31jnp3i0kgt45m). Of 400 random hands only
+    3 drew at all, each with no useful card, so a draw-penalty knob changed nothing.
+  - Probe: `scripts/probe-ai-1208.mjs`.
 - **2026-12-06, five FP report fixes, all flat; shipped by John's call.** Paired A/B on
   8c06bef plus the retreat rule, FP wins vs the heuristic Shadow, 2000 games per seed family.
 
