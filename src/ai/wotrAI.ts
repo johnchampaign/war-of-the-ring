@@ -84,6 +84,7 @@ const SHADOW_CHARS = new Set(['witch-king', 'saruman', 'mouth-of-sauron']); // t
 
 export function chooseAction(state: GameState, actor: Side, legal: WotrAction[], rng: Rng): WotrAction {
   if (legal.length === 1) return legal[0]!;
+  recruitPlaces = new Set(legal.flatMap((a) => (a.kind === 'recruitUnit' && !a.nazgul ? [a.region] : []))).size;
 
   // --- pending choices (combat / hunt) ---
   if (state.pendingChoice) return resolveChoice(state, legal);
@@ -1455,6 +1456,8 @@ function fpPressed(state: GameState): boolean {
 /** Muster where it matters: into/near an existing army or near the campaign target —
  *  not a lone Nazgûl in an empty rear Stronghold (player report: "spent musters on
  *  nazgul in barad-dur (with no army) and angmar"). */
+/** Settlements the current decision's Muster options cover (set by chooseAction). */
+let recruitPlaces = 0;
 function recruitScore(state: GameState, actor: Side, a: Extract<WotrAction, { kind: 'recruitUnit' }>, target: RegionId | null): number {
   // A full region is a legal muster target (p.26 checks the limit after the action), but
   // the AI stays out of it: the excess goes straight back to reinforcements. (A human may
@@ -1482,6 +1485,14 @@ function recruitScore(state: GameState, actor: Side, a: Extract<WotrAction, { ki
   // is exactly the weight measured when the term was introduced, but once they are
   // genuinely closing, covering our own Settlements outranks pressing the attack.
   s += gap * ((REGIONS[a.region]!.vp ?? 0) * 20 + 30) * (1 + 1.5 * enemyPressure(state, actor));
+  // One Settlement to muster in: the second figure of a pair has nowhere to go, so the
+  // choice is one figure, and an Elite is the strongest. The three used to tie, so a
+  // lone Leader came up a third of the time (report rascx2kwdb4i7oed: Dol Amroth).
+  if (actor === 'fp' && recruitPlaces <= 1) s += a.elite ? 4 : a.leader ? -4 : 0;
+  // A siege holds five units, so a sixth mustered into a Stronghold is lost when it is
+  // besieged; put it in another Settlement, where it slows the Shadow (report
+  // bjaorj7zt5c8g0h0).
+  if (actor === 'fp' && recruitPlaces >= 2 && REGIONS[a.region]!.settlement === 'Stronghold' && unitCount(state, a.region) >= 5) s -= 25;
   // NOT a Free Peoples "muster where the Shadow is about to strike" term. Reports
   // 40736j3x5z665456, 1m4j350n0t1x0u6o, 6c502v5f6d1e6t5z (Gondor, the Woodland Realm,
   // Edoras) asked the FP to muster before the Fellowship moves when a Shadow Army is
@@ -1641,9 +1652,25 @@ function armyMoveScore(state: GameState, actor: Side, from: RegionId, to: Region
  *  the Mordor Track, where standing still costs +1 Corruption/turn, or when
  *  revealed and needing to hide). The Shadow only burns its Ring (gone for good)
  *  for an Eye when the Hunt is decisive (Fellowship in Mordor). Otherwise: don't. */
+/** A Shadow-held Stronghold with no Shadow Army in it, beside a Free Peoples Army that
+ *  is At War: an Army die takes it. */
+function ringCapture(state: GameState): boolean {
+  for (const id of Object.keys(state.regions) as RegionId[]) {
+    if (REGIONS[id]!.settlement !== 'Stronghold' || settlementCtrl(state, id) !== 'shadow') continue;
+    if (armyHere(state, id, 'shadow') || state.regions[id]!.besieged) continue;
+    if ((REGIONS[id]!.adjacency as RegionId[]).some((r) => armyHere(state, r, 'fp') && atWarUnits(state, r) > 0)) return true;
+  }
+  return false;
+}
+
 function elvenRingScore(state: GameState, actor: Side, a: Extract<WotrAction, { kind: 'useElvenRing' }>): number {
   const fs = state.fellowship;
   if (actor === 'fp') {
+    // …or toward an Army die, when an Army can then walk into an empty Shadow-held
+    // Stronghold (report 0fzsftnvb7ub1iud: Gondor beside an empty Minas Morgul mustered
+    // instead).
+    if ((a.to === 'army' || a.to === 'armyMuster') && a.from !== 'character' && a.from !== 'will'
+      && !state.dice.fp.includes('army') && !state.dice.fp.includes('armyMuster') && ringCapture(state)) return 70;
     if (a.to !== 'character') return -5;                              // FP only converts toward a Character die
     const faces = state.dice.fp;
     if (faces.includes('character') || faces.includes('will')) return -5; // already have one — don't pass a Ring to Shadow for free
@@ -2327,6 +2354,10 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
     }
     case 'retreatTo': { // retreat toward a friendly Settlement if possible
       const me: Side = state.pendingChoice!.owner;
+      // The Free Peoples fall back to a Fortification (Osgiliath, the Fords of Isen) when
+      // they can: the Shadow has to fight through it again (report blbi9p5wanbknz6d).
+      const fort = me === 'fp' && legal.find((a) => a.kind === 'retreatTo' && REGIONS[a.region]!.settlement === 'Fortification');
+      if (fort) return fort;
       const friendly = legal.find((a) => a.kind === 'retreatTo' && settlementCtrl(state, a.region) === me);
       if (friendly) return friendly;
       // Otherwise, not simply the first region listed: join a friendly Army, stay

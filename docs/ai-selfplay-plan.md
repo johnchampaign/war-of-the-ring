@@ -110,6 +110,21 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-09, four FP report fixes from one playtester, all shipped.** Paired A/B on a8fd97f,
+  FP wins vs the heuristic Shadow, 2000 games per seed family. Gate counters 0 in all 22 runs.
+
+  | change | report | f1 / f2 / f3 | flips | verdict |
+  |---|---|---|---|---|
+  | base | | 1143 / 1153 / 1154 | | |
+  | an Elven Ring turns a die into an Army die when an at-war FP Army stands beside a Shadow-held Stronghold with no Shadow Army in it | 0fzsftnvb7ub1iud | 1149 / 1157 | +25 −15 (z 1.6) | positive in both families; shipped |
+  | with one Settlement to muster in, take the Elite and not a lone Leader (the three figures used to tie, and noise picked) | rascx2kwdb4i7oed | 1141 / 1157 | +49 −47 | flat; shipped |
+  | no FP muster into a Stronghold already holding 5+ units while another place is free | bjaorj7zt5c8g0h0 | 1155 / 1128 / 1163 | +342 −346 (z −0.15) | flat over 6000; shipped |
+  | a retreating FP Army takes a Fortification (Osgiliath, Fords of Isen) when one is offered | blbi9p5wanbknz6d | 1144 / 1154 | +213 −211 | flat; shipped |
+
+  - f3 run for the Stronghold-cap fix only: f1 +12, f2 −25 (z −1.58) disagreed; f3 +9.
+  - Against CWOTR (60 FP-side games), all four together: 43 → 44, flips +8 −7, so neutral.
+  - Probe: `scripts/probe-ai-1209.mjs`.
+
 - **2026-12-08, four FP report fixes from one playtester.** Paired A/B on 270e784 (adca959's AI),
   FP wins vs the heuristic Shadow, 2000 games per seed family. Gate counters 0 in all 24 runs.
 
