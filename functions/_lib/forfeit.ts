@@ -23,7 +23,7 @@ interface ForfeitServer {
   submit(gameId: string, token: string, action: WotrAction): Promise<unknown>;
 }
 interface ForfeitStore {
-  listActiveGames(): Promise<{ gameId: string; tokens: Record<string, string>; identities?: Record<string, string> }[]>;
+  listActiveGames(filter?: { appId?: string }): Promise<{ gameId: string; tokens: Record<string, string>; identities?: Record<string, string> }[]>;
   listSnapshotStats?(gameIds: string[]): Promise<Map<string, { lastAt?: string }>>;
 }
 
@@ -33,8 +33,10 @@ export async function forfeitIdle(server: ForfeitServer, store: ForfeitStore, op
   const cutoff = now - FORFEIT_IDLE_DAYS * 86_400_000;
   const quietSince = FORFEIT_RULE_START - FORFEIT_IDLE_DAYS * 86_400_000;
   const isAi = (id: string | undefined) => !id || id.startsWith('ai:');
-  // This game's seats are exactly fp + shadow; the store is shared with other games.
-  const ranked = (await store.listActiveGames()).filter((m) => {
+  // The store is shared with other games: list only War of the Ring's rows
+  // (framework 0.61+ filters on app_id in the query), and still require this
+  // game's seats, exactly fp + shadow.
+  const ranked = (await store.listActiveGames({ appId: 'war-of-the-ring' })).filter((m) => {
     const seats = Object.keys(m.tokens ?? {}).sort().join(',');
     return seats === 'fp,shadow' && Object.values(m.identities ?? {}).some((id) => !isAi(id));
   });
