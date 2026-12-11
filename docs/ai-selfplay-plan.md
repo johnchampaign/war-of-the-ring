@@ -110,6 +110,42 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-10, a batch of eleven AI changes from one playtester's ten reports (+1 from the backlog); seven ship.**
+  Paired A/B on 91abb11, 2000 games per seed family; f3 = seed offset 200000 where f1 and f2
+  disagreed. Gate counters 0 in all 44 runs.
+
+  Free Peoples, FP wins vs the heuristic Shadow:
+
+  | change | report | f1 / f2 / f3 | flips | verdict |
+  |---|---|---|---|---|
+  | base | | 1160 / 1141 / 1131 | | |
+  | a Hunt hit is taken as Corruption, not a random Companion, unless 2/3 of the draws are fully used (and short of 12) | wtcflb16kqhtq566, uzr8ufwp1vcd6awl | 1142 / 1131 | +644 −672 (z −0.77) | flat; shipped |
+  | Combat cards by the reporter's ranking and conditions | keo4yyhygo466vhv | 1161 / 1158 | +728 −710 (z 0.47) | flat; shipped |
+  | no march into open ground beside a Shadow Army of 4+ and twice the arriving stack | j0trjdk30of313yu | 1144 / 1152 / 1143 | +224 −217 (z 0.33) | flat; shipped |
+  | attack only a City or Stronghold, or the Witch-king or the Mouth of Sauron | vwqtzhmmsqntyknl | 1134 / 1168 / 1154 | +467 −443 (z 0.80) | flat; shipped |
+  | no attack out of a Stronghold unless a VP target or a Nazgûl / Minion | w18v7jzq0rka7lnw | 1138 / 1141 / 1132 | +255 −276 (z −0.91) | flat; **not shipped**, the attack rule above already covers it |
+  | the reporter's muster priority list | zukrucinrg4ajf0h | 1125 / 1076 | +722 −822 (z −2.54) | **loser; not shipped** |
+  | muster rather than move while a Nation is At War and a recruit is possible | etryv891abm3cs2o, lxtu6buhrnrw202t | 1133 / 1112 | +305 −361 (z −2.17) | **loser; not shipped** |
+  | the five flat ones together (the shipped four plus the Stronghold rule) | | 1102 / 1138 / 1115 | +1224 −1301 (z −1.53) | leans negative in all three families but inside the −2 line |
+
+  Shadow, Shadow wins vs the heuristic FP (base 840 / 859) and the human-like FP (base 1123 / 1080 / 1125):
+
+  | change | report | heuristic | human-like | verdict |
+  |---|---|---|---|---|
+  | Combat cards by the reporter's ranking; Words of Power on Gandalf, then Aragorn; Relentless Assault / Onslaught paid in full or not at all; a never-play card for the Witch-king's Sorcerer draw | 4vfehfgsv94igkct | 852 / 868 (z 0.53) | 1199 / 1075 / 1102 (z 0.95) | flat; shipped |
+  | one Hunt die until Saruman, then three (four by Moria) | 78wwuxxrk1x7ofpf | 813 / 841 (z −1.08) | 1096 / 1131 (z 0.56) | not shipped; the next row is better |
+  | three Hunt dice once Saruman is in play | 78wwuxxrk1x7ofpf | 912 / 935 (z 3.59) | 1103 / 1110 / 1138 (z 0.45) | **winner; shipped** |
+  | both together, as shipped | | 935 / 925 (z 3.88) | 1146 / 1218 (z 3.87) | **+161 and +161 of 4000** |
+
+  - As shipped, the Shadow ranking keeps two earlier report fixes it would have undone: Deadly
+    Strife and Desperate Battle still use the hit-counting rule (3w0r36515c5d2q6w), and Devilry
+    of Orthanc is not played on fewer than three dice (2dmygxizop2powe2). The "both together"
+    row was measured with those two in.
+  - Tom Bombadil is held once the Shire has fallen (vvy5q3p4ep6nm0b1). It changed none of 40
+    smoke games, so it ships on its probe.
+  - Against CWOTR (60 FP-side games), the four shipped FP changes: 44 → 42, flips +10 −12 (z −0.43), so neutral.
+  - Probe: `scripts/probe-ai-1210.mjs`.
+
 - **2026-12-09, four FP report fixes from one playtester, all shipped.** Paired A/B on a8fd97f,
   FP wins vs the heuristic Shadow, 2000 games per seed family. Gate counters 0 in all 22 runs.
 

@@ -13,7 +13,7 @@
 import type { GameState, Side, RegionId, Nation } from '../engine/types';
 import type { WotrAction, MoveSel } from '../adapter/wotrAction';
 import type { Rng } from 'digital-boardgame-framework';
-import { REGIONS, levelOf, characterDef, sideOfNation, characterSide } from '../engine/data';
+import { REGIONS, levelOf, characterDef, sideOfNation, characterSide, EVENT_BY_ID } from '../engine/data';
 import { unitCount, forceUnitCount, forceLeadership, STACKING_LIMIT, splitBlockReason, fellowshipRegion, armySide, ownNationsIn, type Force } from '../engine/armies';
 import { sortieForce, heroicDeathForce } from '../engine/combat';
 import { MORDOR_ENTRANCES, separationActivates, separationDestinations, separationRange } from '../engine/fellowship';
@@ -113,7 +113,11 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
     // longer held.
     // Off the Track only the first success of a Hunt roll counts (Eyes aside), so past
     // three dice the returns collapse (report 4d4w4o4f2h310z5l: 5 dice before Mordor).
-    const raw = fs.mordor !== null ? hi : 2;
+    // Once Saruman is in play, three (report 78wwuxxrk1x7ofpf). Measured, 2000 games a
+    // family, Shadow wins: vs the heuristic FP 840 / 859 -> 912 / 935; vs the human-like
+    // FP 1123 / 1080 / 1125 -> 1103 / 1110 / 1138. The report's fuller plan (one die until
+    // Saruman, then three, four past Moria) measured 813 / 841 vs the heuristic FP.
+    const raw = fs.mordor !== null ? hi : state.characters.entered.includes('saruman') ? 3 : 2;
     // On the Mordor Track the Ring is the clock, so max out — but only to what a
     // roll can USE. A Hunt roll rolls `Math.min(5, hunt.box)` dice (hunt.ts), so a
     // 6th/7th die is STRICTLY wasted: it cannot help the Hunt, it only disarms us
@@ -1158,6 +1162,12 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       // were counted, and one North Regular attacked two Southrons alone).
       const fromU = atWarUnits(state, a.from), toU = unitCount(state, a.to);
       if (fromU < toU) return -50;                                     // don't attack uphill
+      // An attack needs a purpose: a City or Stronghold to take, or the Witch-king or
+      // the Mouth of Sauron to catch. Trading dice in open country with an Army the
+      // Shadow can refill only wears down the side that can't (report vwqtzhmmsqntyknl).
+      // Measured, FP wins, 2000 games x 3 families: 1160 / 1141 / 1131 -> 1134 / 1168 / 1154.
+      if (actor === 'fp' && a.from !== a.to && REGIONS[a.to]!.settlement !== 'City' && REGIONS[a.to]!.settlement !== 'Stronghold'
+        && !state.regions[a.to]!.characters.some((c) => c === 'witch-king' || c === 'mouth-of-sauron')) return -45;
       // Fortified targets (City first round, Stronghold siege every round) mean the
       // attacker hits on 6s while the defender hits on 5s — a near-even force just
       // bleeds. Require a real margin before assaulting a defended fortification.
@@ -1250,6 +1260,11 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
         if (fs.corruption === 0) return -5;
         return fs.corruption >= 6 ? 95 : 25;
       }
+      // The Power of Tom Bombadil is the Shire's card; once the Shire has fallen or a
+      // Shadow Army stands in it, hold it for its Combat half, Advantageous Position
+      // (report vvy5q3p4ep6nm0b1).
+      if (actor === 'fp' && a.cardId === 'fp-str-03'
+        && (settlementCtrl(state, 'the-shire') === 'shadow' || armyHere(state, 'the-shire', 'shadow'))) return 3;
       if (actor === 'shadow' && CORRUPT_EVENTS.has(a.cardId)) return 70;
       // The Ents Awake (Treebeard, Huorns, Entmoot) roll three dice at 4+ against the Shadow
       // Army in Orthanc, and eliminate Saruman outright when he is there without one. Scored
@@ -1640,6 +1655,16 @@ function armyMoveScore(state: GameState, actor: Side, from: RegionId, to: Region
   // unit short of a Stronghold assault — 5 in Lamedon beside Dol Amroth, 10 in Pelargir
   // unable to join — and the game never ended (a soak timeout found while measuring
   // report 63hl89a35stuc7as).
+  // Don't walk an Army into open ground beside a Shadow Army of four or more that is at
+  // least twice its size: it is attacked next turn on the Shadow's terms (report
+  // j0trjdk30of313yu: four units beside Minas Morgul's ten). Measured, FP wins,
+  // 2000 games x 3 families: 1160 / 1141 / 1131 -> 1144 / 1152 / 1143.
+  if (actor === 'fp' && !armyHere(state, to, 'shadow') && settlementCtrl(state, to) !== 'shadow'
+    && !(REGIONS[to]!.settlement === 'Stronghold' && settlementCtrl(state, to) === 'fp')) {
+    const arrive = unitCount(state, to) + unitCount(state, from);
+    const worst = Math.max(0, ...(REGIONS[to]!.adjacency as RegionId[]).filter((r) => armyThreatens(state, r, 'shadow', to, true)).map((r) => unitCount(state, r)));
+    if (worst >= 4 && worst >= 2 * arrive) s -= 40;
+  }
   const trimmed = actor === 'shadow' && unitCount(state, to) < STACKING_LIMIT;
   const over = trimmed ? 0 : Math.max(0, unitCount(state, to) + unitCount(state, from) - STACKING_LIMIT);
   if (over > 0) s -= 30 + over * 25;
@@ -1859,6 +1884,123 @@ function battleHp(state: GameState, side: Side): number {
   return Object.entries(f.units).reduce((t, [n, u]) => t + (sideOfNation(n as Nation) === side ? u!.regular + 2 * u!.elite : 0), 0);
 }
 
+const MINION_IDS = new Set(['saruman', 'witch-king', 'mouth-of-sauron']);
+/** The numbers the Combat-card rankings read (reports keo4yyhygo466vhv, 4vfehfgsv94igkct).
+ *  Measured, 2000 games a family: the Free Peoples ranking alone, FP wins 1160 / 1141 ->
+ *  1161 / 1158; the Shadow ranking with three Hunt dice after Saruman, Shadow wins vs the
+ *  heuristic FP 840 / 859 -> 935 / 925, vs the human-like FP 1123 / 1080 -> 1146 / 1218. */
+function battleNumbers(state: GameState, owner: Side) {
+  const pc = state.pendingCombat!;
+  const foe: Side = owner === 'fp' ? 'shadow' : 'fp';
+  const forceOf = (s: Side): Force => {
+    const region = s === pc.attacker ? pc.from : pc.to;
+    return pc.boxed === s ? state.regions[region]!.siegeBox! : state.regions[region]!;
+  };
+  const me = forceOf(owner), them = forceOf(foe);
+  const sum = (f: Force, s: Side, g: (u: { regular: number; elite: number }) => number) =>
+    Object.entries(f.units).reduce((t, [n, u]) => t + (sideOfNation(n as Nation) === s ? g(u!) : 0), 0);
+  const myU = sum(me, owner, (u) => u.regular + u.elite), foeU = sum(them, foe, (u) => u.regular + u.elite);
+  const myHp = sum(me, owner, (u) => u.regular + 2 * u.elite), foeHp = sum(them, foe, (u) => u.regular + 2 * u.elite);
+  const elites = sum(me, owner, (u) => u.elite);
+  const myLead = forceLeadership(state, me, owner);
+  const capt = (f: Force, s: Side) => (s === 'fp' ? f.characters.filter((c) => SHARED_BONUS_CAPTAINS.has(c)).length : 0);
+  const myDice = Math.min(5, myU + capt(me, owner)), foeDice = Math.min(5, foeU + capt(them, foe));
+  const attacking = owner === pc.attacker;
+  const st = REGIONS[pc.to]!.settlement;
+  const fortSite = st === 'Stronghold' || st === 'City';
+  return { pc, me, them, myU, foeU, myHp, foeHp, elites, myLead, myDice, foeDice, myRolls: myDice + Math.min(myDice, myLead), attacking, st, fortSite };
+}
+/** Combat cards by the reporter's rankings, each with its condition; −1 = don't play. */
+function cardTier(state: GameState, owner: Side, title: string, cardId: string): number {
+  const b = battleNumbers(state, owner);
+  if (owner === 'fp') {
+    const up = b.attacking ? 12 : 0;
+    switch (title) {
+      case 'Nameless Wood': return b.myRolls >= 3 ? 100 : -1;
+      case 'Huorn-dark': return b.foeU >= 5 && !b.attacking && b.fortSite ? 96 : -1;
+      case "Ents' Rage": return b.myU >= 4 ? 92 : -1;
+      case 'Advantageous Position': return b.attacking || !b.fortSite || (b.st === 'City' && b.pc.round >= 1) ? 88 : -1;
+      case 'Scouts': {
+        const from = b.attacking ? b.pc.from : b.pc.to;
+        return (REGIONS[from]!.adjacency as RegionId[]).some((r) => (REGIONS[r]!.settlement === 'City' || REGIONS[r]!.settlement === 'Stronghold')
+          && settlementCtrl(state, r) === 'fp' && !armyHere(state, r, 'shadow') && unitCount(state, r) + b.myU <= 5) ? 84 : -1;
+      }
+      case 'Servant of the Secret Fire': return b.myU >= 3 ? 80 : -1;
+      case 'Brave Stand': {
+        const comps = b.me.characters.filter((c) => FP_COMPANIONS.has(c)).length;
+        return b.foeDice - Math.max(1, b.foeDice - comps) >= 3 ? 76 : 50;
+      }
+      case 'Blade of Westernesse': return b.myLead >= 3 && b.them.characters.some((c) => MINION_IDS.has(c)) ? 72 : -1;
+      case 'Andúril': return 68;
+      case 'Daring Defiance': return 64;
+      case 'Daylight': return b.foeU >= 5 ? 60 : -1;
+      case 'Shield-wall': return !b.attacking && b.myU >= 2 && b.foeU >= 3 ? 56 : -1;
+      case 'Confusion': return b.foeU >= 5 ? 52 : -1;
+      case 'Heroic Death': return 48;
+      case 'Mighty Attack': return b.me.characters.some((c) => FP_COMPANIONS.has(c) && !['aragorn', 'strider', 'gandalf-grey', 'gandalf-white'].includes(c)) ? 44 : -1;
+      case 'Sudden Strike': return b.myLead >= 3 ? 40 + up : -1;
+      case 'No Quarter': return b.myRolls >= 3 ? 36 + up : -1;
+      case 'Charge': return b.elites >= 3 ? 32 + up : -1;
+      case 'Valour': return 28 + up;
+      default: return -1; // Fateful Strike, It Is a Gift: never
+    }
+  }
+  const fs = state.fellowship;
+  const nazLead = b.me.nazgul + (b.me.characters.includes('witch-king') ? 2 : 0);
+  switch (title) {
+    case 'Words of Power': return b.them.characters.some((c) => c === 'gandalf-grey' || c === 'gandalf-white' || c === 'aragorn') ? 100 : -1;
+    case "Durin's Bane": return fs.mordor !== null || toMordor(fs.location) < toMordor('moria') ? 96 : -1;
+    case 'Swarm of Bats': return b.myLead >= 3 ? 92 : -1;
+    // +1 to each die: not on fewer than three dice (report 2dmygxizop2powe2).
+    case 'Devilry of Orthanc': return b.myDice >= 3 ? 88 : -1;
+    case 'Mûmakil': return b.fortSite ? 84 : -1;
+    case 'We Come to Kill': return b.elites >= 3 ? 80 : -1;
+    case 'Great Host': return b.myU >= 2 * b.foeU + 2 ? 76 : -1;
+    // The two "both Armies add" cards keep the hit-counting rule of report 3w0r36515c5d2q6w
+    // (sharedBonusEdge), never from inside a besieged Stronghold (m60xvxgtri6gz1ux).
+    case 'Deadly Strife': case 'Desperate Battle': {
+      const m = combatModsFor(cardId);
+      if (!m?.symmetricBonus || b.pc.boxed === 'shadow' || sharedBonusEdge(state, 'shadow', m) <= 0) return -1;
+      return title === 'Deadly Strife' ? 72 : 68;
+    }
+    case 'They Are Terrible': return b.myLead >= 6 && b.attacking && b.fortSite ? 64 : -1;
+    case 'Dread and Despair': return Math.min(b.foeDice - 1, nazLead, 4) >= 3 ? 60 : -1;
+    case 'Relentless Assault': return b.myHp >= 7 && b.foeU >= 3 ? 56 : -1;
+    case 'Onslaught': return b.myHp >= 9 && b.foeHp < 5 ? 52 : -1;
+    case 'Black Breath': return !b.attacking && (b.them.leaders > 0 || b.them.characters.some((c) => FP_COMPANIONS.has(c))) && b.myLead >= 3 ? 48 : -1;
+    default: return -1; // Cruel as Death, Foul Stench, One for the Dark Lord: never
+  }
+}
+/** Junk value of a card for the Witch-king's Sorcerer draw: the never-play cards first
+ *  (the harmless one before the ones that cost Leadership), then the lowest-ranked. */
+const SORCERER_JUNK: Record<string, number> = { 'Foul Stench': 300, 'One for the Dark Lord': 290, 'Cruel as Death': 280 };
+const SH_RANK: Record<string, number> = { 'Words of Power': 100, "Durin's Bane": 96, 'Swarm of Bats': 92, 'Devilry of Orthanc': 88, 'Mûmakil': 84,
+  'We Come to Kill': 80, 'Great Host': 76, 'Deadly Strife': 72, 'Desperate Battle': 68, 'They Are Terrible': 64, 'Dread and Despair': 60,
+  'Relentless Assault': 56, 'Onslaught': 52, 'Black Breath': 48 };
+function tierCard(state: GameState, owner: Side, legal: WotrAction[]): WotrAction {
+  let best: WotrAction = { kind: 'playCombatCard', cardId: null }, bestVal = 0;
+  const cards = legal.filter((a): a is Extract<WotrAction, { kind: 'playCombatCard' }> => a.kind === 'playCombatCard' && a.cardId != null
+    && !(state.cards.shadow.table.includes(a.cardId) && !state.cards.shadow.hand.includes(a.cardId)));
+  for (const a of cards) {
+    const v = cardTier(state, owner, EVENT_BY_ID[a.cardId!]?.combat?.title ?? '', a.cardId!);
+    if (v > bestVal) { bestVal = v; best = a; }
+  }
+  if (bestVal > 0 || owner !== 'shadow') return best;
+  // The Witch-king's Sorcerer: a Combat card played in the first round of his battle
+  // draws an Event card, so play one even when none helps — a card that never will.
+  const pc = state.pendingCombat!;
+  const mine = pc.attacker === 'shadow' ? pc.from : pc.to;
+  const f = pc.boxed === 'shadow' ? state.regions[mine]!.siegeBox! : state.regions[mine]!;
+  if (pc.round !== 0 || !f.characters.includes('witch-king')) return best;
+  let junk = -1;
+  for (const a of cards) {
+    const t = EVENT_BY_ID[a.cardId!]?.combat?.title ?? '';
+    const v = SORCERER_JUNK[t] ?? (200 - (SH_RANK[t] ?? 0));
+    if (v > junk) { junk = v; best = a; }
+  }
+  return best;
+}
+
 function combatCardValue(m: CombatMods | null): number {
   if (!m) return 0;
   // NB the additional-attack cards (Sudden Strike / Charge / We Come to Kill) carry no
@@ -1915,6 +2057,10 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       // "Both Armies add N" (Deadly Strife, Desperate Battle) helps the enemy too, so the
       // Shadow plays one only when it gains more hits than it gives (sharedBonusEdge).
       const owner: Side = state.pendingChoice!.owner;
+      // Combat cards by a strong player's ranking, each with the condition that makes it
+      // worth playing (reports keo4yyhygo466vhv for the Free Peoples, 4vfehfgsv94igkct for
+      // the Shadow): see cardTier.
+      if (pc && (owner === 'fp' || owner === 'shadow')) return tierCard(state, owner, legal);
       for (const a of legal) {
         if (a.kind !== 'playCombatCard' || a.cardId == null) continue;
         // Balrog of Moria may also be discarded from the table for Durin's Bane. The AI
@@ -2047,6 +2193,15 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       // point always costs. Against a human Shadow, Strider's speed should count for more
       // — the mirror image of the Gollum −1's caveat (above).
       const takeGuide = guideIn && (damage >= guideLevel || randomMightKill);
+      // A random casualty is a gamble: a Companion whose Level is above the damage is
+      // wasted on it. Unless at least two in three of those it could draw are fully used
+      // (Level <= damage), take the damage as Corruption instead, if that stays short of
+      // twelve (reports wtcflb16kqhtq566, uzr8ufwp1vcd6awl).
+      // Measured, FP wins, 2000 games x 2 families: 1160 / 1141 -> 1142 / 1131.
+      const comps = state.fellowship.companions;
+      const fitShare = comps.length ? comps.filter((c) => levelOf(c) <= damage).length / comps.length : 0;
+      const eatIt = !takeGuide && wouldCorrupt < 12 && fitShare < 2 / 3
+        ? legal.find((a) => a.kind === 'huntDamage' && a.mode === 'corruption') : undefined;
       const casualty = (): WotrAction | undefined => (takeGuide
         ? legal.find((a) => a.kind === 'huntDamage' && a.mode === 'guide')
         : legal.find((a) => a.kind === 'huntDamage' && a.mode === 'random'))
@@ -2060,6 +2215,7 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       const spendBody = state.fellowship.companions.length > 0 && (state.fellowship.mordor !== null || wouldCorrupt >= 3);
       if (hobbitSteps && spendBody) return hobbitSteps;
       if (state.fellowship.mordor !== null && state.fellowship.companions.length > 0) {
+        if (eatIt) return eatIt;
         const cas = casualty();
         if (cas) return cas;
       }
@@ -2082,6 +2238,7 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       // only military path), which is the reporter's own caveat — "unless it's planning
       // on using them in the war effort". Above that, the body is the cheaper currency.
       if (wouldCorrupt >= 3 && state.fellowship.companions.length > 0) {
+        if (eatIt) return eatIt;
         return casualty() ?? legal[0]!;
       }
       return legal.find((a) => a.kind === 'huntDamage' && a.mode === 'corruption') ?? legal[0]!;
@@ -2202,6 +2359,15 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
         // soak that exercised it swung 2000 games by ~140 FP wins, the Shadow bleeding
         // 2 units a battle for a one-round edge.)
         want = Math.max(0, Math.min(d.max, mine - 5));
+      }
+      // The Shadow pays for Relentless Assault and Onslaught in full when its Army is
+      // big enough to afford it, else nothing (report 4vfehfgsv94igkct).
+      if (me === 'shadow' && pc && d.kind === 'selfHits') {
+        const card = me === pc.attacker ? pc.attackerCard : pc.defenderCard;
+        const t = card ? EVENT_BY_ID[card]?.combat?.title : undefined;
+        const b = battleNumbers(state, 'shadow');
+        if (t === 'Relentless Assault') want = b.myHp >= 7 && b.foeU >= 3 ? 2 : 0;
+        if (t === 'Onslaught') want = b.myHp >= 9 && b.foeHp < 5 ? 4 : 0;
       }
       want = Math.max(d.min, Math.min(d.max, want));
       return legal.find((a2) => a2.kind === 'combatCardCost' && a2.amount === want) ?? legal[0]!;
@@ -2417,6 +2583,8 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       const worth = (c: string) => (c === 'gandalf-white' && pc?.whiteRiderForfeit ? 10 : 0)
         + (characterDef(c)?.leadership ?? 0) * 2 + (['gandalf-grey', 'strider', 'boromir', 'legolas', 'gimli', 'aragorn'].includes(c) ? 1 : 0);
       const opts = legal.filter((a): a is Extract<WotrAction, { kind: 'wordsOfPower' }> => a.kind === 'wordsOfPower');
+      // Words of Power silences the strongest Companion: Gandalf, then Aragorn.
+      for (const c of ['gandalf-white', 'gandalf-grey', 'aragorn']) { const o = opts.find((x) => x.companion === c); if (o) return o; }
       return opts.sort((x, y) => worth(y.companion) - worth(x.companion))[0] ?? legal[0]!;
     }
     case 'whiteRider': // only offered when there's Nazgûl Leadership to negate → forfeit
