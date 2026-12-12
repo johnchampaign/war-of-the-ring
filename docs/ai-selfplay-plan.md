@@ -110,6 +110,30 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-11, five AI changes from one playtester's 12-08 reports; four ship.** Paired A/B on
+  5faa69c (5c73a27's AI), 2000 games per seed family, fresh base arm (FP wins vs the heuristic
+  Shadow 1054 / 1045; Shadow wins vs the human-like FP 1089 / 1022).
+
+  | change | report | f1 / f2 | flips | verdict |
+  |---|---|---|---|---|
+  | FP: while Gandalf the Grey guides and an Event die is up, a useful card (score ≥ 20) goes down before the Fellowship moves, paid with the Event die | y178o0xgvemqli34 | 1057 / 1018 | +558 −582 (z −0.71) | flat; shipped |
+  | FP: Gandalf the White keeps a Companion in Fangorn while The Ents Awake is still live, unless the destination is threatened | dh6ymj47dwu9p1to | 1049 / 1047 | +128 −131 (z −0.19) | flat; shipped |
+  | FP: a beaten Army retreats beside an empty Shadow Stronghold (Minas Morgul) | o2tevpm955gaxud7 | 1057 / 1059 | +80 −63 (z 1.42) | shipped |
+  | the three FP changes together | | 1046 / 1046 | +631 −638 (z −0.20) | flat |
+  | Shadow: Olog-hai / Half-orcs only on an Event die; the unit placed off a settlement | e3b5fsxvcnghmirn | heuristic 932 / 948 (z −0.83); human-like 1072 / 1036 (z −0.11) | | flat on both gates; shipped |
+  | Shadow: an Army die never moves a 1–2 unit group except into an FP settlement | bokhvoic9ovd79i9, abwcw73gb0i4r4vg | heuristic z +1.17; human-like z +0.12 | | flat; **not shipped** (below) |
+
+  - The one-straggler rule strands every fresh muster in its home Stronghold, and in seed 1283
+    (human-like) the game never ended. The reported moves were musters merging into Moria's
+    army, so a "merges are fine" exemption would undo the fix. The reports stay open for a
+    rule built around opportunity cost instead (a big Army had a better move).
+  - Two games hit the 20000-action cap (seeds 1283 and 101209), the first in ~336k A/B games.
+    Both are AI-vs-AI deadlocks: a barring card (A Power too Great / Tom Bombadil) on the table,
+    both decks empty so the Shadow cannot pay to lift it, a Fellowship that stopped moving, and
+    Shadow armies shuffling beside weakly held unbarred targets. The base arms play both seeds
+    to a Shadow win by turn 11; the knobs only change the path. Backlog.
+  - Probe: `scripts/probe-ai-1211.mjs`.
+
 - **2026-12-10, a batch of eleven AI changes from one playtester's ten reports (+1 from the backlog); seven ship.**
   Paired A/B on 91abb11, 2000 games per seed family; f3 = seed offset 200000 where f1 and f2
   disagreed. Gate counters 0 in all 44 runs.

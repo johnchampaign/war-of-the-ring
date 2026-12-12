@@ -316,9 +316,19 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
   // --- action resolution: score and pick the best ---
   const target = campaignTarget(state, actor); // an enemy Settlement to march on
   let best = legal[0]!, bestScore = -Infinity;
+  let card: WotrAction | null = null, cardScore = -Infinity;
   for (const a of legal) {
     const s = score(state, actor, a, target) + rng.next() * 0.5; // tiny noise for tie-breaks
     if (s > bestScore) { bestScore = s; best = a; }
+    if (a.kind === 'playEvent' && s > cardScore) { cardScore = s; card = a; }
+  }
+  // While Gandalf the Grey guides, every card paid with an Event die draws another, so
+  // the Free Peoples pay with the Event die, and a useful card goes down before the
+  // Fellowship moves into a Hunt that may cost Gandalf (report y178o0xgvemqli34).
+  // Measured, FP wins, 2000 games x 2 families: 1054 / 1045 -> 1057 / 1018 (flat, z -0.7; shipped because it cures the reported play).
+  if (actor === 'fp' && state.fellowship.guide === 'gandalf-grey' && state.dice.fp.includes('event')) {
+    if (best.kind === 'moveFellowship' && state.fellowship.mordor === null && card && cardScore >= 20) best = card;
+    if (best.kind === 'playEvent' && !best.die && best.cardId !== 'fp-char-13') best = { ...best, die: 'event' };
   }
   return refinePick(state, actor, best);
 }
@@ -705,6 +715,23 @@ function armyVulnerable(state: GameState, id: RegionId): boolean {
   near.delete(id);
   for (const r of near) if (armyThreatens(state, r, 'shadow', id, true) && hp(r) >= 2 * own) return true;
   return false;
+}
+/** Would moving `chars` out of Fangorn leave it without a Companion while The Ents Awake
+ *  can still be played (Gandalf the White in play, a card left, Orthanc worth hitting)
+ *  and the destination doesn't need him? Report dh6ymj47dwu9p1to: Gwaihir flew Gandalf
+ *  the White from Fangorn to an Edoras no Shadow Army threatened. Measured, FP wins,
+ *  2000 games x 2 families: 1054 / 1045 -> 1049 / 1047 (flat). */
+function leavesFangorn(state: GameState, from: RegionId | undefined, to: RegionId, chars: string[]): boolean {
+  if (from !== 'fangorn') return false;
+  const ch = state.characters;
+  if (!ch.entered.includes('gandalf-white') || ch.eliminated.includes('gandalf-white')) return false;
+  if (!state.regions.fangorn!.characters.filter((c) => characterSide(c) === 'fp').every((c) => chars.includes(c))) return false;
+  if (![...ENTS_CARDS].some((c) => !state.cards.fp.discard.character.includes(c))) return false;
+  const o = state.regions['orthanc']!;
+  if (settlementCtrl(state, 'orthanc') === 'fp' || (unitCount(state, 'orthanc') === 0 && !o.characters.includes('saruman'))) return false;
+  if (chars.some((c) => separationActivates(state, c as never, to))) return false;
+  const needed = armyHere(state, to, 'fp') && (REGIONS[to]!.adjacency as RegionId[]).some((r) => armyThreatens(state, r, 'shadow', to, true));
+  return !needed;
 }
 /** The Companions worth moving out of a vulnerable Army (above). */
 const PRIZED_COMPANIONS = new Set(['gandalf-white', 'aragorn']);
@@ -1265,6 +1292,10 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       // (report vvy5q3p4ep6nm0b1).
       if (actor === 'fp' && a.cardId === 'fp-str-03'
         && (settlementCtrl(state, 'the-shire') === 'shadow' || armyHere(state, 'the-shire', 'shadow'))) return 3;
+      // Olog-hai and Half-orcs and Goblin-men add a single unit: worth an Event die, not
+      // the Army die that could march an Army instead (report e3b5fsxvcnghmirn).
+      // Measured, Shadow wins: vs the heuristic FP 946 / 955 -> 932 / 948; vs the human-like FP 1089 / 1022 -> 1072 / 1036 (flat on both).
+      if (actor === 'shadow' && (a.cardId === 'sh-str-13' || a.cardId === 'sh-str-14') && !state.dice.shadow.includes('event')) return 8;
       if (actor === 'shadow' && CORRUPT_EVENTS.has(a.cardId)) return 70;
       // The Ents Awake (Treebeard, Huorns, Entmoot) roll three dice at 4+ against the Shadow
       // Army in Orthanc, and eliminate Saruman outright when he is there without one. Scored
@@ -1783,6 +1814,7 @@ function moveCharacterScore(state: GameState, actor: Side, a: Extract<WotrAction
   const chars = a.chars ?? [a.char];
   if (chars.some((c) => PRIZED_COMPANIONS.has(c)) && armyVulnerable(state, a.from) && settlementCtrl(state, a.to) !== 'shadow'
     && !armyHere(state, a.to, 'shadow') && !armyVulnerable(state, a.to)) return 30 + (armyHere(state, a.to, 'fp') ? 5 : 0);
+  if (leavesFangorn(state, a.from, a.to, chars)) return 1;
   if (armyHere(state, a.to, 'fp') && !armyHere(state, a.from, 'fp') && !armyVulnerable(state, a.to)) return 18;
   return 2;
 }
@@ -2522,6 +2554,14 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       const me: Side = state.pendingChoice!.owner;
       // The Free Peoples fall back to a Fortification (Osgiliath, the Fords of Isen) when
       // they can: the Shadow has to fight through it again (report blbi9p5wanbknz6d).
+      // First, though, beside an empty Shadow Stronghold: the next action takes it
+      // (report o2tevpm955gaxud7: beaten at Osgiliath, fall back into Ithilien and take an
+      // unguarded Minas Morgul). Measured, FP wins, 2000 games x 2 families: 1054 / 1045 -> 1057 / 1059 (z +1.4).
+      if (me === 'fp') {
+        const raid = legal.find((a) => a.kind === 'retreatTo' && (REGIONS[a.region]!.adjacency as RegionId[]).some((x) =>
+          REGIONS[x]!.settlement === 'Stronghold' && settlementCtrl(state, x) === 'shadow' && !armyHere(state, x, 'shadow')));
+        if (raid) return raid;
+      }
       const fort = me === 'fp' && legal.find((a) => a.kind === 'retreatTo' && REGIONS[a.region]!.settlement === 'Fortification');
       if (fort) return fort;
       const friendly = legal.find((a) => a.kind === 'retreatTo' && settlementCtrl(state, a.region) === me);
@@ -2802,6 +2842,7 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
         // No purpose, no move: "any or all" cards let them stay, and Merry and Pippin
         // walked from Lórien to the Dimrill Dale for nothing (report 166z0y4r2k44421s).
         if (rouse + join === 0) return -2;
+        if (leavesFangorn(state, a.from as RegionId | undefined, a.region as RegionId, [a.companion])) return -2;
         return 110 + rouse + join - danger;
       }
       return 110 + rouse - (target ? dist(a.region, target) : 0);
@@ -2878,7 +2919,10 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
       // (report w97su37y6buah38k: Éomer's Elite and Leader went to the Folde).
       const seat = (a.card === 'fp-str-16' || a.card === 'fp-str-23') && unitCount(state, a.region as RegionId) < STACKING_LIMIT
         ? (({ 'helms-deep': 30, edoras: 25 } as Record<string, number>)[a.region] ?? 0) : 0;
-      return 20 - (target ? dist(a.region, target) : 0) + (a.figure === 'elite' ? 0.5 : 0) - spill + seat;
+      // …and that unit joins a field Army rather than a Settlement, where Muster dice can
+      // recruit anyway (same report).
+      const field = (a.card === 'sh-str-13' || a.card === 'sh-str-14') && !REGIONS[a.region]!.settlement ? 3 : 0;
+      return 20 - (target ? dist(a.region, target) : 0) + (a.figure === 'elite' ? 0.5 : 0) - spill + seat + field;
     }
     return 10;
   };
