@@ -997,6 +997,35 @@ export function planTargetFor(state: GameState, from: RegionId, primary: RegionI
   return primary;
 }
 
+/** The defenders the Shadow must beat to take `id`: the Free Peoples Army in the region,
+ *  or the garrison in its siege box. */
+function defendersAt(state: GameState, id: RegionId): number {
+  if (armyHere(state, id, 'fp')) return unitCount(state, id);
+  const box = state.regions[id]!.siegeBox;
+  return box && armySide(state, id) !== 'fp' ? forceUnitCount(box) : 0;
+}
+/** Can the Shadow actually take `id`? Not while a card bars it and the hand cannot pay to
+ *  lift it (the decks run dry in long games), and not while a City or Stronghold holds
+ *  more defenders than the attack rule lets one stack storm (2:1, at most ten to a stack).
+ *  AI-vs-AI games ran 800-1400 turns with the plan aimed at such a target while Strongholds
+ *  held by a single unit stood untouched. Measured, Shadow wins, 2000 games x 2 families:
+ *  vs the heuristic FP 926 / 940 -> 959 / 962 (z +2.25); vs the human-like FP
+ *  1049 / 1023 -> 1055 / 1061 (z +1.88); games past turn 60: 3 -> 0 of 8000.
+ *  Also tried: letting a full stack storm without 2:1 when the stacks around it make 2:1
+ *  ("grind"); on top of this it added nothing (z +1.70 / +1.79). */
+function shadowCanTake(state: GameState, id: RegionId): boolean {
+  for (const [card, regs] of Object.entries(SH_FORCE_DISCARD_UNLOCKS)) {
+    if (!state.cards.fp.table.includes(card) || !regs.includes(id)) continue;
+    const h = state.cards.shadow.hand;
+    const pay = h.some((c) => EVENT_BY_ID[c]?.deck === 'Strategy' && EVENT_BY_ID[c]?.playableVia === 'army')
+      && h.some((c) => EVENT_BY_ID[c]?.deck === 'Character');
+    if (!pay) return false;
+  }
+  const st = REGIONS[id]!.settlement;
+  if (st !== 'City' && st !== 'Stronghold') return true;
+  return defendersAt(state, id) * 2 <= STACKING_LIMIT;
+}
+
 export function campaignTarget(state: GameState, actor: Side): RegionId | null {
   if (targetCache.has(state)) return targetCache.get(state)!;
   const enemy: Side = actor === 'fp' ? 'shadow' : 'fp';
@@ -1005,6 +1034,7 @@ export function campaignTarget(state: GameState, actor: Side): RegionId | null {
   for (const id of Object.keys(state.regions)) {
     const def = REGIONS[id]!;
     if (def.vp <= 0 || settlementCtrl(state, id) !== enemy) continue;
+    if (actor === 'shadow' && !shadowCanTake(state, id)) continue; // see shadowCanTake
     const d = myArmies.reduce((m, a) => Math.min(m, dist(a, id)), Infinity);
     if (d === Infinity) continue;
     // An enemy Settlement standing EMPTY is a walk-in: VP for no battle and no
@@ -1021,7 +1051,10 @@ export function campaignTarget(state: GameState, actor: Side): RegionId | null {
   // pick — EXCEPT a walk-in (an empty enemy VP Settlement within 2 of one of our
   // armies) is free points now and always worth the detour.
   if (actor === 'shadow') {
-    const objs = planObjectives(state);
+    // Objectives the Shadow cannot take are passed over; when none is left, the greedy
+    // pick above (which skips them too) leads, and the plan stands only if nothing is open.
+    const all = planObjectives(state), open = all.filter((t) => shadowCanTake(state, t));
+    const objs = open.length ? open : best ? [] : all;
     if (objs.length) {
       const walkIn = best && !armyHere(state, best, enemy)
         && myArmies.some((a) => dist(a, best!) <= 2);

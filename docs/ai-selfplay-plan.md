@@ -110,6 +110,26 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-12, the Shadow passes over objectives it cannot take; shipped.** The first
+  never-ending AI-vs-AI games (20000-action cap; seeds 1283, 101209 in the 12-11 batch, 1471
+  on ac8c467 itself) all had the Shadow's plan aimed at a target it could never take while
+  weakly held Strongholds stood untouched:
+  - a City or Stronghold with 6+ defenders: the attack rule wants 2:1 and a stack holds ten;
+  - a region a Free Peoples card bars (A Power too Great, Tom Bombadil) once the decks ran
+    dry and the Shadow could no longer pay the two cards to lift it.
+
+  The campaign target now skips both, plan objectives and the greedy pick alike. Paired A/B on
+  ac8c467, 2000 games x 2 families, Shadow wins:
+
+  | change | vs heuristic FP | vs human-like FP | games past turn 60 | verdict |
+  |---|---|---|---|---|
+  | base | 926 / 940 | 1049 / 1023 | 3 of 8000 (one timeout) | |
+  | skip what can't be taken | 959 / 962 (flips +315 −261, z +2.25) | 1055 / 1061 (flips +295 −251, z +1.88) | 0 | **winner; shipped** |
+  | plus "grind" (a full stack storms without 2:1 when the stacks around make 2:1) | 947 / 961 (z +1.70) | 1054 / 1060 (z +1.79) | 0 | adds nothing; not shipped |
+
+  From turn 60 of the stalled games, every continuation now ends in a Shadow win by turn 77.
+  Probe: `scripts/probe-ai-1212.mjs`.
+
 - **2026-12-11, five AI changes from one playtester's 12-08 reports; four ship.** Paired A/B on
   5faa69c (5c73a27's AI), 2000 games per seed family, fresh base arm (FP wins vs the heuristic
   Shadow 1054 / 1045; Shadow wins vs the human-like FP 1089 / 1022).
