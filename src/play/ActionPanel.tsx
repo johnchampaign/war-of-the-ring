@@ -212,6 +212,17 @@ export function ActionPanel({ actions, onAction, onHover, yourTurn, gameOver, vi
           🌳 The Ents Awake: your next Character Event card is played without spending a die.
         </div>
       )}
+      {/* The Ring-bearers standing in Gorgoroth, Barad-dûr or Nurn are NOT on the Mordor
+          Track (p.44: the Track is no part of Gorgoroth) — it is entered only from
+          Morannon or Minas Morgul, in a Fellowship phase (p.43). Legal, but a dead end
+          that the map makes look like the way in, and nothing on screen said how to
+          get out (player report 8yanxshulp0d7isf). */}
+      {you === 'fp' && !view.fellowship.mordor && ['gorgoroth', 'barad-dur', 'nurn'].includes(view.fellowship.location) && (
+        <div data-testid="mordor-dead-end" style={{ color: '#f0d090', background: '#3a2a12', border: '1px solid #6a531f', borderRadius: 6, padding: '7px 10px', margin: '4px 0', fontSize: 13 }}>
+          ⚑ The Fellowship is inside Mordor's borders but not on the Mordor Track. The Track is entered only from Morannon or Minas Morgul:
+          {view.fellowship.hidden ? '' : ' hide the Fellowship (a Character die),'} move it (a Character die) so it has Progress, then in a Fellowship phase declare it in Morannon or Minas Morgul and press “Enter Mordor”.
+        </div>
+      )}
       {/* Board-driven actions live on the MAP (not in this list) — point the player
           there, one line per kind that is actually available right now. */}
       {boardHints.map((hint) => (

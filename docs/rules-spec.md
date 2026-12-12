@@ -1372,7 +1372,10 @@ resolver survives only for in-flight saves carrying an `advanceHoldBack` choice.
   Gorgoroth is adjacent to both entrances, so the figure can always walk back out to
   Morannon or Minas Morgul and enter Mordor from there. Pointless to go there, but
   legal, and it matters for Free Peoples military play *(player report
-  6v2x723i4d2d6t12)*. `scripts/probe-retreat-and-gollum.mjs`.
+  6v2x723i4d2d6t12)*. `scripts/probe-retreat-and-gollum.mjs`. **UI:** while the
+  figure stands in one of the three off the Track, the Free Peoples' side panel says
+  the Track is entered only from Morannon or Minas Morgul and how to get there
+  *(player report 8yanxshulp0d7isf: "in Gorgoroth, no idea how to get on the track")*.
 - When the Fellowship is in **Morannon** or **Minas Morgul** during a Fellowship
   phase, FP **may** enter Mordor: Ring-bearers go to step **0** of the Mordor
   Track; Progress counter no longer advances on the Fellowship Track but still
