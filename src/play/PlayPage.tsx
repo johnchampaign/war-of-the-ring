@@ -37,7 +37,7 @@ import { ReportButton } from './ReportButton';
 import { ReportResponseModal } from './ReportResponseModal';
 import { getReporterId, getSeenResponses, markResponseSeen } from './reporterId';
 import { HoverPreview, type Hover } from './HoverPreview';
-import { dieOptions, describeAction, isCardRecruitTarget, isCardArmyMoveTarget, isSplitCardAttack, isSecondMusterTarget, trivialDie, isCardRegionPick } from './actionText';
+import { dieOptions, describeAction, isCardRecruitTarget, isCardArmyMoveTarget, isSplitCardAttack, isSecondMusterTarget, musterEmptyNote, trivialDie, isCardRegionPick } from './actionText';
 import { moveBlockReason, musterBlockReason, cardRouteNextSteps, regionHops, companionLandingActivates, unitCount, STACKING_LIMIT } from '../engine/armies';
 import { basicMoveHintsApply } from './blockHints';
 import { panelShowsAction, isSpatial, isCardCompanionMove } from './panelFilter';
@@ -1563,6 +1563,14 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
                 ⚑ This Army already has {unitCount(g.view, musterMenu)} units. A unit mustered here puts it over the limit of 10, and you then send one unit of your choice back to reinforcements (e.g. muster an Elite, send back a Regular).
               </div>
             )}
+            {/* A figure type with none left in reinforcements is simply absent below; say so
+                (player report g5d9m84bhjqb9f5x). Die musters only: a card names what it recruits. */}
+            {(() => {
+              const second = secondMusterActs.some((a) => a.region === musterMenu);
+              if (!g.view || !(second || recruitActs.some((a) => a.region === musterMenu))) return null;
+              const note = musterEmptyNote(g.view, musterMenu, second);
+              return note && <div data-testid="muster-empty-note" style={{ fontSize: 12.5, color: '#b9ad94', margin: '0 0 6px', maxWidth: 320 }}>{note}</div>;
+            })()}
             {[...recruitActs, ...cardRecruitActs, ...secondMusterActs].filter((a) => a.region === musterMenu).map((a, i) => (
               <button key={i} onClick={() => { setMusterMenu(null); void submit(a); }}
                 style={{ display: 'block', width: '100%', textAlign: 'left', margin: '4px 0', padding: '8px 12px', fontSize: 14, background: '#3a3326', color: '#f0e9d8', border: '1px solid #5a4a2a', borderRadius: 6, cursor: 'pointer' }}>

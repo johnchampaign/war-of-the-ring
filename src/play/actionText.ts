@@ -6,7 +6,7 @@ import type { WotrAction } from '../adapter/wotrAction';
 import type { GameState, Side, DieFace, Nation } from '../engine/types';
 import { charDieLeaders } from '../engine/armies';
 import { mirrorPayFaces } from '../engine/handlers';
-import { playFacesFor, nationName, levelOf } from '../engine/data';
+import { playFacesFor, nationName, levelOf, REGIONS, sideOfNation } from '../engine/data';
 import mapData from '../../assets/map.json';
 import eventCards from '../../assets/event-cards.json';
 import { charName, charDef } from './charInfo';
@@ -332,6 +332,26 @@ export const isCardRecruitTarget = (a: WotrAction): boolean =>
 /** The second figure of a Muster die ("Recruit … in <Settlement>"): a board pick
  *  like the first — click the highlighted Settlement, pick from its muster menu (player
  *  report 6r5a254l3f035e3l). Only "no second figure" stays a button. */
+/** The muster menu's "why is that figure not here?" line. A Settlement's menu lists only
+ *  what can be recruited, so a figure whose reinforcements have run out simply went
+ *  missing — a player with all four Elven Leaders already on the map wanted a Leader in
+ *  Lórien and read the absence as a bug (player report g5d9m84bhjqb9f5x). Names the
+ *  figure types of the Settlement's Nation that have none left; null when all remain.
+ *  `second`: the die's second figure, which is never an Elite (p.25). */
+export function musterEmptyNote(view: Pick<GameState, 'reinforcements'>, region: string, second: boolean): string | null {
+  const nation = REGIONS[region]?.nation;
+  if (!nation) return null;
+  const r = view.reinforcements[nation];
+  if (!r) return null;
+  const out: string[] = [];
+  if (r.regular <= 0) out.push('Regulars');
+  if (!second && r.elite <= 0) out.push('Elites');
+  if (sideOfNation(nation) === 'fp') { if (r.leader <= 0) out.push('Leaders'); }
+  else if (nation === 'sauron' && (r.nazgul ?? 0) <= 0) out.push('Nazgûl');
+  if (!out.length) return null;
+  const who = nation === 'north' ? 'the North' : ['elves', 'dwarves', 'southrons'].includes(nation) ? `the ${nationName(nation)}` : nationName(nation);
+  return `None left in reinforcements for ${who}: ${out.join(', ')}.`;
+}
 export const isSecondMusterTarget = (a: WotrAction): a is Extract<WotrAction, { kind: 'recruitSecond' }> =>
   a.kind === 'recruitSecond' && !a.done && !!a.region;
 /** Card ATTACKS where the player picks who goes, like any Army move, and the rest stays
