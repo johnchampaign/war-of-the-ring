@@ -110,6 +110,23 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-12, five AI changes from one playtester's reports; all five ship.** Paired A/B on
+  0d624cb, 2000 games per seed family, fresh base arm (FP wins vs the heuristic Shadow
+  1041 / 1038; Shadow wins vs the heuristic FP 959 / 962, vs the human-like FP 1055 / 1061). No
+  timeouts or gate failures in 32 000 games.
+
+  | change | report | f1 / f2 | flips | verdict |
+  |---|---|---|---|---|
+  | FP: Strider hides without a die he needs and spends Muster, Army-Muster, Event, Character before Will of the West | sc9wydjtdm4mpdya | 1046 / 1040 | +303 −296 (z +0.29) | flat; shipped |
+  | FP: Gwaihir / We Prove the Swifter split a Companion off only to wake a passive Nation or move an already-separated Companion somewhere useful | f9c0wf21kf34mol9 | 1059 / 1041 | +323 −302 (z +0.84) | flat; shipped |
+  | FP: Book of Mazarbul / Fear! Fire! Foes! only when a Companion can reach the trigger region; King Brand's Men held once Dale is lost or the North has no Regulars | 012rs8spg5ovmr9j, iegsle0p8xu2huxz | 1079 / 1037 | +404 −367 (z +1.33) | shipped |
+  | FP: the second figure of a two-figure muster is scored (Leader to an Army of 3+, ideally facing a Shadow Army; Regular by recruit score) | 416f0yisc0k6sh3x | 1060 / 1064 | +533 −488 (z +1.41) | shipped |
+  | Shadow: a one- or two-unit Army-die move gives way to a move by an Army of 5+ scoring within 15 | bokhvoic9ovd79i9, abwcw73gb0i4r4vg | heur 935 / 977, hl 1058 / 1096 (Shadow) | heur +841 −850 (z −0.22), hl +920 −882 (z +0.90) | flat / positive; shipped |
+  | FP set (first four together) | | 1058 / 1035 | +747 −733 (z +0.36) | flat; shipped as a set |
+
+  The Shadow change is the opportunity-cost form of the 12-11 DRIBBLE knob, which banned
+  straggler moves outright and stranded fresh musters. Probe: `scripts/probe-ai-1212b.mjs`.
+
 - **2026-12-12, the Shadow passes over objectives it cannot take; shipped.** The first
   never-ending AI-vs-AI games (20000-action cap; seeds 1283, 101209 in the 12-11 batch, 1471
   on ac8c467 itself) all had the Shadow's plan aimed at a target it could never take while

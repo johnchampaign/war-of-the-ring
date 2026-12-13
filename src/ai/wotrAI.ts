@@ -22,6 +22,7 @@ import { cardSplitBlockReason, dreadfulSpellsBestDice, stormcrowNations, wosesFi
 import { combatModsFor, type CombatMods } from '../engine/combatCards';
 import { SH_FORCE_DISCARD_UNLOCKS } from '../engine/persistent';
 import { getHandler } from '../engine/handlers/registry';
+import { companionGroupDestinations, CARD_COMPANION_MOVE_OPTS } from '../engine/charMove';
 
 // ————— Fellowship plan (docs/ai-fellowship-plan.md) ————————————————————————
 // A small, explicit machine that BIASES the scorer for a handful of Fellowship
@@ -317,10 +318,25 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
   const target = campaignTarget(state, actor); // an enemy Settlement to march on
   let best = legal[0]!, bestScore = -Infinity;
   let card: WotrAction | null = null, cardScore = -Infinity;
+  const scoredAll: Array<[WotrAction, number]> = [];
   for (const a of legal) {
     const s = score(state, actor, a, target) + rng.next() * 0.5; // tiny noise for tie-breaks
+    scoredAll.push([a, s]);
     if (s > bestScore) { bestScore = s; best = a; }
     if (a.kind === 'playEvent' && s > cardScore) { cardScore = s; card = a; }
+  }
+  // A Shadow straggler (one or two units) gives way to a move by an Army of five or more
+  // that scores nearly as well: the Army die marched single Isengard units to Moria while
+  // the Morannon's ten sat still (reports bokhvoic9ovd79i9, abwcw73gb0i4r4vg). A blanket
+  // ban on straggler moves stranded every fresh muster at home (2026-12-11, not shipped).
+  // Measured, Shadow wins: vs heuristic FP 959/962 -> 935/977 (z -0.84, +0.51), vs human-like FP 1055/1061 -> 1058/1096 (z +0.10, +1.16).
+  if (actor === 'shadow' && best.kind === 'moveArmy' && isStraggler(state, best)) {
+    let alt: WotrAction | null = null, altScore = -Infinity;
+    for (const [a, s2] of scoredAll) {
+      if ((a.kind === 'moveArmy' || a.kind === 'attack') && a.from !== a.to && unitCount(state, a.from) >= 5
+        && s2 >= bestScore - 15 && s2 > altScore) { alt = a; altScore = s2; }
+    }
+    if (alt) best = alt;
   }
   // While Gandalf the Grey guides, every card paid with an Event die draws another, so
   // the Free Peoples pay with the Event die, and a useful card goes down before the
@@ -333,9 +349,25 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
   return refinePick(state, actor, best);
 }
 
+/** A Shadow Army-die move of one or two units, no Nazgûl or Minion with them, not into a
+ *  Free Peoples Settlement: a straggler. */
+function isStraggler(state: GameState, a: Extract<WotrAction, { kind: 'moveArmy' }>): boolean {
+  const r = state.regions[a.from]!;
+  const units = a.move ? Object.values(a.move.units ?? {}).reduce((t, u) => t + ((u as any)?.regular ?? 0) + ((u as any)?.elite ?? 0), 0) : unitCount(state, a.from);
+  const naz = a.move ? (a.move.nazgul ?? 0) : r.nazgul;
+  const chars = a.move ? (a.move.characters ?? []).length : r.characters.filter((c) => characterSide(c as never) === 'shadow').length;
+  return units <= 2 && naz === 0 && chars === 0 && settlementCtrl(state, a.to) !== 'fp';
+}
+
 /** The refinements every picked action goes through: hold a threatened origin, don't
  *  overstack, keep a rearguard, pay with an Event die, send one Wraith. */
 function refinePick(state: GameState, actor: Side, a: WotrAction): WotrAction {
+  // Strider hides the Fellowship with ANY die: spend the cheapest, never the Will of the
+  // West while another will do (report sc9wydjtdm4mpdya). Measured, FP wins: 1041/1038 -> 1046/1040 of 2000 per seed family (z +0.28, +0.12).
+  if (actor === 'fp' && a.kind === 'hideFellowship' && !a.die && state.fellowship.guide === 'strider') {
+    const face = (['muster', 'armyMuster', 'event', 'character', 'will'] as const).find((f) => state.dice.fp.includes(f));
+    if (face) a = { ...a, die: face };
+  }
   return oneWraith(state, actor, payWithEventDie(state, actor, maybeAttackRearguard(state, actor, maybeFitStack(state, actor, maybeSplitGarrison(state, actor, a)))));
 }
 
@@ -1330,6 +1362,19 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       // Measured, Shadow wins: vs the heuristic FP 946 / 955 -> 932 / 948; vs the human-like FP 1089 / 1022 -> 1072 / 1036 (flat on both).
       if (actor === 'shadow' && (a.cardId === 'sh-str-13' || a.cardId === 'sh-str-14') && !state.dice.shadow.includes('event')) return 8;
       if (actor === 'shadow' && CORRUPT_EVENTS.has(a.cardId)) return 70;
+      // Gwaihir / We Prove the Swifter wait for a use: a separation that wakes a Nation (the
+      // Character-die rule), or a separated Companion to move somewhere useful. Played
+      // anyway, they flew a Hobbit out of the Fellowship to an Edoras nobody threatened
+      // (report f9c0wf21kf34mol9). Measured, FP wins: 1041/1038 -> 1059/1041 (z +1.02, +0.17).
+      if (actor === 'fp' && (a.cardId === 'fp-char-15' || a.cardId === 'fp-char-16')
+        && !fpSeparationWorth(state) && !separatedMoveWorth(state, a.cardId)) return 3;
+      // Book of Mazarbul / Fear! Fire! Foes! only when a Companion can take its Nation to War
+      // (report 012rs8spg5ovmr9j: played with nobody able to reach Erebor), and King Brand's
+      // Men, with Dale lost, is a card draw that costs a card: below a plain draw, so the
+      // Muster die recruits (report iegsle0p8xu2huxz). Measured, FP wins: 1041/1038 -> 1079/1037 (z +1.93, -0.05).
+      if (actor === 'fp' && (a.cardId === 'fp-str-04' || a.cardId === 'fp-str-07') && !companionCardRouses(state, a.cardId)) return 3;
+      if (actor === 'fp' && a.cardId === 'fp-str-19'
+        && (settlementCtrl(state, 'dale') === 'shadow' || armyHere(state, 'dale', 'shadow') || state.reinforcements.north.regular === 0)) return 5;
       // The Ents Awake (Treebeard, Huorns, Entmoot) roll three dice at 4+ against the Shadow
       // Army in Orthanc, and eliminate Saruman outright when he is there without one. Scored
       // as an ordinary Event card, the Free Peoples never took either chance (report
@@ -1568,6 +1613,8 @@ function recruitScore(state: GameState, actor: Side, a: Extract<WotrAction, { ki
   // choice is one figure, and an Elite is the strongest. The three used to tie, so a
   // lone Leader came up a third of the time (report rascx2kwdb4i7oed: Dol Amroth).
   if (actor === 'fp' && recruitPlaces <= 1) s += a.elite ? 4 : a.leader ? -4 : 0;
+  // A Leader leads an Army; one mustered beside a lone Regular leads nothing (report 416f0yisc0k6sh3x).
+  if (actor === 'fp' && a.leader && unitCount(state, a.region) < 3) s -= 12;
   // A siege holds five units, so a sixth mustered into a Stronghold is lost when it is
   // besieged; put it in another Settlement, where it slows the Shadow (report
   // bjaorj7zt5c8g0h0).
@@ -2698,6 +2745,20 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
     }
     case 'eventTarget': return chooseEventTarget(state, legal);
     case 'musterSecond': // place the second figure of a two-figure muster (fuller build)
+      // Scored like a first figure; it used to go to the first region listed, which put a
+      // Regular in the Grey Havens (report 416f0yisc0k6sh3x). Measured, FP wins: 1041/1038 -> 1060/1064 (z +0.84, +1.15).
+      if (state.pendingChoice!.owner === 'fp') {
+        const tgt = campaignTarget(state, 'fp');
+        let pick: WotrAction | null = null, ps = -Infinity;
+        for (const a of legal) {
+          if (a.kind !== 'recruitSecond' || a.done || !a.region || !a.nation) continue;
+          const v = a.figure === 'leader'
+            ? unitCount(state, a.region) * 3 + ((REGIONS[a.region]!.adjacency as RegionId[]).some((r) => armyHere(state, r, 'shadow')) ? 10 : 0) - (unitCount(state, a.region) < 3 ? 12 : 0)
+            : recruitScore(state, 'fp', { kind: 'recruitUnit', nation: a.nation, region: a.region, regular: 1, elite: 0 }, tgt);
+          if (v > ps) { ps = v; pick = a; }
+        }
+        if (pick && ps > -50) return pick;
+      }
       // Not into a full region (a Regular there would go straight back to reinforcements).
       return legal.find((a) => a.kind === 'recruitSecond' && !a.done && (a.figure !== 'regular' || unitCount(state, a.region!) < STACKING_LIMIT))
         ?? legal.find((a) => a.kind === 'recruitSecond' && a.done) ?? legal[0]!;
@@ -2795,6 +2856,42 @@ function cardAttackOutmatched(state: GameState, from: RegionId, to: RegionId): b
   return fortified && fromU < toU * 2;
 }
 
+/** Would separating a Companion from the Fellowship do what a Character-die separation
+ *  is allowed to (score case 'separateCompanion'): wake a passive Nation, with a core of
+ *  four left, away from Mordor's doorstep and at low Corruption. */
+function fpSeparationWorth(state: GameState): boolean {
+  const fs = state.fellowship;
+  if (fs.mordor !== null || fs.companions.length <= 4 || fs.corruption >= 6) return false;
+  if (MORDOR_ENTRANCES.includes(fs.location) || (fs.hidden && toMordor(fs.location) <= fs.progress)) return false;
+  const passiveFp = (['dwarves', 'gondor', 'north', 'rohan'] as Nation[]).some((n) => state.nations[n].step > 0 && !state.nations[n].active);
+  return passiveFp && fs.companions.some((c) => separationDestinations(state, fs.location, separationRange(state, c as never) + 2)
+    .some((r) => separationActivates(state, c as never, r) && settlementCtrl(state, r) !== 'shadow'));
+}
+/** A separated Companion this card could move somewhere useful: to wake a Nation or to
+ *  join an Army he isn't with (the same purposes the target scorer credits). */
+function separatedMoveWorth(state: GameState, cardId: string): boolean {
+  const opts = CARD_COMPANION_MOVE_OPTS[cardId] ?? {};
+  for (const [c, from] of Object.entries(state.characters.inPlay) as [string, RegionId][]) {
+    if (characterSide(c as never) !== 'fp' || state.fellowship.companions.includes(c)) continue;
+    for (const d of companionGroupDestinations(state, 'fp', from, [c], opts)) {
+      const rouse = separationActivates(state, c as never, d) && settlementCtrl(state, d) !== 'shadow';
+      const join = armyHere(state, d, 'fp') && !armyVulnerable(state, d) && !armyHere(state, from, 'fp');
+      if ((rouse || join) && !leavesFangorn(state, from, d, [c])) return true;
+    }
+  }
+  return false;
+}
+/** Book of Mazarbul / Fear! Fire! Foes!: worth playing only when it takes its Nation to War. */
+function companionCardRouses(state: GameState, cardId: string): boolean {
+  const [nation, trig] = cardId === 'fp-str-04' ? ['dwarves', ['erebor', 'ered-luin']] as const : ['north', ['the-shire', 'bree']] as const;
+  if (state.nations[nation].step === 0) return false;
+  const open = (r: RegionId) => settlementCtrl(state, r) !== 'shadow';
+  if (trig.some((r) => open(r) && state.regions[r]!.characters.some((c) => characterSide(c as never) === 'fp' && c !== 'gollum'))) return true;
+  const opts = CARD_COMPANION_MOVE_OPTS[cardId] ?? {};
+  return (Object.entries(state.characters.inPlay) as [string, RegionId][]).some(([c, from]) => characterSide(c as never) === 'fp'
+    && !state.fellowship.companions.includes(c) && companionGroupDestinations(state, 'fp', from, [c], opts).some((d) => (trig as readonly string[]).includes(d) && open(d)));
+}
+
 function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
   const ets = legal.filter((a) => a.kind === 'eventTarget') as Extract<WotrAction, { kind: 'eventTarget' }>[];
   if (ets.length === 0) return legal[0]!;
@@ -2875,6 +2972,9 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
         // No purpose, no move: "any or all" cards let them stay, and Merry and Pippin
         // walked from Lórien to the Dimrill Dale for nothing (report 166z0y4r2k44421s).
         if (rouse + join === 0) return -2;
+        // A Companion taken out of the Fellowship goes only to wake a Nation: joining an
+        // Army is not worth a body that absorbs Hunt damage (report f9c0wf21kf34mol9).
+        if (!a.from && state.fellowship.companions.includes(a.companion) && rouse === 0) return -2.5;
         if (leavesFangorn(state, a.from as RegionId | undefined, a.region as RegionId, [a.companion])) return -2;
         return 110 + rouse + join - danger;
       }
@@ -2906,6 +3006,10 @@ function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {
     // attack (the card allows both, and either one first forfeits them), so they outrank
     // even a Stronghold attack (60 + 2 VP × 20).
     if (a.card === 'sh-char-24' && a.mode === 'recruit') return 101;
+    // A card that must separate or move: move an already-separated Companion before
+    // taking another out of the Fellowship for no purpose (report f9c0wf21kf34mol9).
+    if (owner === 'fp' && a.companion && !a.from && !a.region && state.fellowship.companions.includes(a.companion)
+      && !fpSeparationWorth(state)) return -3 - levelOf(a.companion);
     if (a.companion) return 100 - levelOf(a.companion) * 10;          // separate the lowest-Level Companion
     // …but not into a fight it loses. The card's attack is a die attack's: the same
     // uphill and fortification margins apply (report cca118k2smx6lk2j: The Black Captain
