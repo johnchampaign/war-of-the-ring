@@ -22,6 +22,8 @@ import { cardSplitBlockReason, dreadfulSpellsBestDice, stormcrowNations, wosesFi
 import { combatModsFor, type CombatMods } from '../engine/combatCards';
 import { SH_FORCE_DISCARD_UNLOCKS } from '../engine/persistent';
 import { getHandler } from '../engine/handlers/registry';
+import { huntRerollSources } from '../engine/hunt';
+import { canBringAragorn, canBringGandalfWhite } from '../engine/fellowship';
 import { companionGroupDestinations, CARD_COMPANION_MOVE_OPTS } from '../engine/charMove';
 
 // ————— Fellowship plan (docs/ai-fellowship-plan.md) ————————————————————————
@@ -224,8 +226,12 @@ export function chooseAction(state: GameState, actor: Side, legal: WotrAction[],
       const here = declares.find((a) => a.target === loc);
       if (here && (state.fellowship.corruption > 0 || !state.nations[nat].active)) return here;
     }
+    // …but never by throwing away two or more steps of banked Progress: with Progress 2 and
+    // Corruption 5 it declared back in Rivendell to heal one (report 8yyk8jwcqx6hf1v0).
+    // Measured, FP wins: 1055/1062 -> 1052/1066 of 2000 per seed family (z -0.26, +0.35).
     if (declares.length && (state.fellowship.corruption >= 4 || fellowshipPlan(state) === 'HEAL')) {
-      const heals = declares.filter((a) => isHealSettlement(state, a.target) && noRerolls(a.target));
+      const heals = declares.filter((a) => isHealSettlement(state, a.target) && noRerolls(a.target)
+        && declareWaste(state, a.target) <= 1);
       if (heals.length) return closestToMordor(heals);
     }
     // The entrances (Morannon / Minas Morgul) are always worth declaring at —
@@ -1213,6 +1219,10 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       // discards the Progress anyway. This LOWERS move frequency, the opposite of
       // every reverted experiment.
       if (fellowshipPlan(state) === 'HEAL') return 5;
+      // Not into a Hunt that hits 85% of the time or more: four Hunt dice, three moves, the
+      // last at 94% (report qr31l4dxryaozzyw). This only LOWERS move frequency.
+      // Measured, FP wins: 1055/1062 -> 1119/1110 (z +2.33, +1.68).
+      if (huntHitChance(state) >= 0.85) return 6;
       return Math.max(8, 72 - fs.corruption * 9);
     case 'hideFellowship': return 85;                                  // must hide to keep moving
     case 'separateCompanion': {                                        // rouse a passive nation
@@ -1350,6 +1360,13 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       // argmax on a quiet turn 1. Below every real option, so it is never chosen.
       if (actor === 'fp' && HEAL_EVENTS.has(a.cardId)) {
         if (fs.corruption === 0) return -5;
+        // Mirror of Galadriel heals only in Lórien; elsewhere its Will die is worth a card and
+        // a die only to bring Aragorn or Gandalf the White (report rr3kg73d54o3suty: played at
+        // Corruption 9 on the Mordor Track for nothing). Measured, FP wins: 1055/1062 -> 1057/1059 (z +0.22, -0.27).
+        if (a.cardId === 'fp-char-13' && !mirrorWorth(state)) return 3;
+        // A revealed Fellowship hides first: the Character or Will die that could hide it
+        // goes there (report pjpt6fwls55eeqgo: Athelas while revealed). Measured, FP wins: 1055/1062 -> 1033/1070 (z -1.67, +0.58).
+        if (!fs.hidden && state.dice.fp.some((f) => f === 'character' || f === 'will')) return Math.min(80, fs.corruption >= 6 ? 95 : 25);
         return fs.corruption >= 6 ? 95 : 25;
       }
       // The Power of Tom Bombadil is the Shire's card; once the Shire has fallen or a
@@ -1509,7 +1526,9 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       // the West, and also at 40 by die + Elven Ring. FP wins vs the heuristic Shadow
       // 1133 / 1101 -> 1126 / 1102 and 1128 / 1100: flat, so the die is worth more kept.
       return 20;
-    case 'drawEvent': return 12;
+    // The Free Peoples draw from the Character deck: its heals and moves are what the
+    // Fellowship needs (report 3pc3txl1h69xdpws). Measured, FP wins: 1055/1062 -> 1084/1059 (z +1.68, -0.17).
+    case 'drawEvent': return actor === 'fp' && a.deck === 'character' ? 13 : 12;
     case 'skipDie': return 1;
     // The Free Peoples pass rather than spend a die on a weak action while nothing presses
     // them — a human holds dice back to answer the Shadow's moves (report cgvz3xaorxeczwjb).
@@ -2644,6 +2663,20 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       }
       const fort = me === 'fp' && legal.find((a) => a.kind === 'retreatTo' && REGIONS[a.region]!.settlement === 'Fortification');
       if (fort) return fort;
+      // Among friendly Settlements the Free Peoples fall back into a Stronghold the Army
+      // will fit in under siege (five units or fewer), then a City, then a Town: beaten at
+      // Osgiliath it went to Lossarnach, not Minas Tirith (report 1oo2s3i1ujr4lmqp).
+      // Measured, FP wins: 1055/1062 -> 1060/1053 (z +0.35, -0.61).
+      if (me === 'fp') {
+        const moving = state.pendingCombat ? unitCount(state, state.pendingCombat.to) : 0;
+        const rank = (r: RegionId): number => {
+          const kind = REGIONS[r]!.settlement;
+          if (kind === 'Stronghold') return unitCount(state, r) + moving <= 5 ? 3 : 1;
+          return kind === 'City' ? 2 : 1;
+        };
+        const fr = legal.filter((a): a is Extract<WotrAction, { kind: 'retreatTo' }> => a.kind === 'retreatTo' && settlementCtrl(state, a.region) === me);
+        if (fr.length) return fr.reduce((b, a) => (rank(a.region) > rank(b.region) ? a : b), fr[0]!);
+      }
       const friendly = legal.find((a) => a.kind === 'retreatTo' && settlementCtrl(state, a.region) === me);
       if (friendly) return friendly;
       // Otherwise, not simply the first region listed: join a friendly Army, stay
@@ -2890,6 +2923,27 @@ function companionCardRouses(state: GameState, cardId: string): boolean {
   const opts = CARD_COMPANION_MOVE_OPTS[cardId] ?? {};
   return (Object.entries(state.characters.inPlay) as [string, RegionId][]).some(([c, from]) => characterSide(c as never) === 'fp'
     && !state.fellowship.companions.includes(c) && companionGroupDestinations(state, 'fp', from, [c], opts).some((d) => (trig as readonly string[]).includes(d) && open(d)));
+}
+
+/** Steps of banked Progress a declaration at `t` throws away: the hidden Fellowship
+ *  already stands `progress` steps on from its figure. */
+function declareWaste(state: GameState, t: RegionId): number {
+  const fs = state.fellowship;
+  return fs.progress - Math.max(0, toMordor(fs.location) - toMordor(t));
+}
+/** Chance that the next pre-Mordor Fellowship move is hit by the Hunt roll. */
+function huntHitChance(state: GameState): number {
+  const h = state.hunt, level = Math.min(5, h.box);
+  if (level <= 0) return 0;
+  const need = Math.max(2, 6 - h.fpDiceInBox), p = (7 - need) / 6;
+  const src = huntRerollSources(state), rr = Math.min(level, (src.stronghold ? 1 : 0) + (src.army ? 1 : 0) + (src.nazgul ? 1 : 0));
+  return 1 - Math.pow(1 - p, level + rr);
+}
+/** Mirror of Galadriel earns its die: it heals in Lórien, or its Will die brings Aragorn
+ *  or Gandalf the White, and no Will die is already in hand for that. */
+function mirrorWorth(state: GameState): boolean {
+  if (state.fellowship.location === 'lorien' && settlementCtrl(state, 'lorien') !== 'shadow' && state.fellowship.corruption > 0) return true;
+  return !state.dice.fp.includes('will') && (canBringAragorn(state) || canBringGandalfWhite(state));
 }
 
 function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {

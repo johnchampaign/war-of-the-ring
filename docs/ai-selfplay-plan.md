@@ -110,6 +110,23 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-13, six Free Peoples AI changes from one playtester's reports; six of seven ship.**
+  Paired A/B on 7f6e62f (AI identical to e4ed56e), 2000 games per seed family, fresh base arm:
+  FP wins vs the heuristic Shadow 1055 / 1062 (f3: 1053). No timeouts or gate failures in 40 000 games.
+
+  | change | report | f1 / f2 | flips | verdict |
+  |---|---|---|---|---|
+  | No move into a Hunt that hits with 85%+ (counts Hunt dice, FP dice in the box, Shadow re-rolls) | qr31l4dxryaozzyw | 1119 / 1110 | +841 −729 (z +2.83) | win; shipped |
+  | Draw Character cards when the two decks tie | 3pc3txl1h69xdpws | 1084 / 1059 | +314 −288 (z +1.06) | shipped |
+  | A heal-declaration may waste at most 1 Progress | 8yyk8jwcqx6hf1v0 | 1052 / 1066 | +132 −131 (z +0.06) | flat; shipped |
+  | A retreat prefers a Stronghold the Army still fits (5 or fewer units), then a City | 1oo2s3i1ujr4lmqp | 1060 / 1053 | +213 −217 (z −0.19) | flat; shipped |
+  | A revealed Fellowship hides before playing a healing card | pjpt6fwls55eeqgo | 1033 / 1070 | +175 −189 (z −0.73) | flat; shipped |
+  | Mirror of Galadriel heals only in Lórien (it was scored as a heal anywhere) | rr3kg73d54o3suty | 1057 / 1059 | +105 −106 (z −0.07) | bug fix, flat; shipped |
+  | Politics steps in the order Gondor, Rohan, Elves, North, Dwarves | pp30st3bwjkb1r26 | 1019 / 1031, f3 1044 | +894 −970 over 3 families (z −1.76) | worse in all three families; not shipped |
+  | Shipping set (first six together) | | 1128 / 1118 | +952 −823 (z +3.06) | win; shipped as a set |
+
+  Probe: `scripts/probe-ai-1213.mjs`.
+
 - **2026-12-12, five AI changes from one playtester's reports; all five ship.** Paired A/B on
   0d624cb, 2000 games per seed family, fresh base arm (FP wins vs the heuristic Shadow
   1041 / 1038; Shadow wins vs the heuristic FP 959 / 962, vs the human-like FP 1055 / 1061). No
