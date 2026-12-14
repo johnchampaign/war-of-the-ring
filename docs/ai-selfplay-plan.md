@@ -110,6 +110,25 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-14, four Free Peoples AI changes from one playtester's reports; Gandalf rule tested and kept.**
+  Five reports (game sdl1ply50t0adi5t). Paired A/B on 2d1e3c4, 2000 games per seed family, FP wins vs
+  the heuristic Shadow, base 1285 / 1270 (f3: 1311). No timeouts or gate failures in 40 000 games.
+
+  | change | report | f1 / f2 | flips | verdict |
+  |---|---|---|---|---|
+  | No Wisdom of Elrond on a Muster die when every Nation it could move is already active | d4l5baybv9btblcv | 1303 / 1250 | +163 −165 (z −0.11) | flat; shipped |
+  | No politics step to War while a Shadow Army stands in or beside one of the Nation's Settlements | 48d7czzsil8wnkgy | 1310 / 1273 | +478 −450 (z +0.92) | shipped |
+  | The Grey Havens Army stays home unless it attacks | lxe2cxztqzybbwwj | 1288 / 1260 | +248 −255 (z −0.31) | flat; shipped |
+  | An Army of 1-2 units feels no pull from a target more than 3 regions away (was: more than 6) | lxe2cxztqzybbwwj | 1291 / 1251 | +387 −400 (z −0.46) | flat; shipped |
+  | Keep Axe and Bow under Foul Thing's forced random casualty when that Companion covers most of the hit | 6rpemtiaou6g6kpt | 1278 / 1268 (f3 1313) | +6 −13 (z −1.61) | never ahead in two families; not shipped |
+  | Gandalf the Grey always the casualty of a 1 | oif2n4hrqqerpknx | 1255 / 1272 | +339 −367 (z −1.05) | test; not shipped |
+  | Gandalf the Grey never the casualty of a 1 | oif2n4hrqqerpknx | 1292 / 1270 | +95 −88 (z +0.52) | test, level with the current rule; not shipped |
+  | Shipping set (the first four) | | 1296 / 1287 | +662 −634 (z +0.78) | shipped as a set |
+
+  The Axe and Bow report's premise was off: Foul Thing from the Deep forces a random casualty, so
+  Legolas could not be chosen as Guide; the misplay tested was spending the card. The current Gandalf
+  rule (a 1 only with a Will of the West die and a Minion in play) stays. Probe: `scripts/probe-ai-1214b.mjs`.
+
 - **2026-12-14, the Fellowship paces its Mordor run, and half-dead recruit cards are kept; both ship.**
   Two reports from one playtester (game 8fug20xzgbv5dxi9). Paired A/B on 377e0ce, 2000 games per
   seed family, FP wins vs the heuristic Shadow, base 1128 / 1118. No timeouts or gate failures in 20 000 games.

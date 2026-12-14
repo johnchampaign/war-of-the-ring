@@ -1400,6 +1400,12 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       if (actor === 'fp' && (a.cardId === 'fp-str-04' || a.cardId === 'fp-str-07') && !companionCardRouses(state, a.cardId)) return 3;
       if (actor === 'fp' && a.cardId === 'fp-str-19'
         && (settlementCtrl(state, 'dale') === 'shadow' || armyHere(state, 'dale', 'shadow') || state.reinforcements.north.regular === 0)) return 5;
+      // Wisdom of Elrond's edge over a Muster die is waking a passive Nation; with every one
+      // it could move already active, the die does the same and the card is kept (report
+      // d4l5baybv9btblcv). Measured, FP wins: 1285/1270 -> 1303/1250 of 2000 per seed family (z +1.42, -1.54).
+      if (actor === 'fp' && a.cardId === 'fp-str-08'
+        && (['dwarves', 'elves', 'gondor', 'north', 'rohan'] as Nation[]).every((n) => state.nations[n].step === 0 || state.nations[n].active)
+        && state.dice.fp.some((f) => f === 'muster' || f === 'armyMuster')) return 5;
       // A two-part recruit card with one part dead does no more than a Muster die, so the
       // die recruits and the card is kept (report 0aqj1046zd6zn79b: Imrahil of Dol Amroth
       // with no Gondor Leader left). Measured, FP wins: 1128/1118 -> 1145/1120 of 2000 per seed family (z +1.76, +0.22).
@@ -1597,7 +1603,17 @@ function diplomaticScore(state: GameState, actor: Side, nation: Nation): number 
   // with the Moria hold, the Elven Ring and the muster rule below, ~130 per 4000 worse.
   // Finish one Nation before starting the next: a step only pays once the Nation is At
   // War, and North then Elves left both two steps short (report 334n152r4u1p2h3o).
+  // The last step waits while a Shadow Army stands beside one of the Nation's Settlements:
+  // its attack takes the step for free (report 48d7czzsil8wnkgy: Gondor to War with a die
+  // just before Minas Tirith was attacked). Measured, FP wins: 1285/1270 -> 1310/1273 of 2000 per seed family (z +1.20, +0.13).
+  if (ns.step === 1 && nationUnderThreat(state, nation)) return -1;
   return ns.step === 1 ? 30 : ns.step === 2 ? 24 : 20;
+}
+
+/** A Shadow Army stands in or beside a Free Peoples-held Settlement of this Nation. */
+function nationUnderThreat(state: GameState, nation: Nation): boolean {
+  return (Object.keys(REGIONS) as RegionId[]).some((id) => REGIONS[id]!.nation === nation && !!REGIONS[id]!.settlement
+    && settlementCtrl(state, id) === 'fp' && (armyHere(state, id, 'shadow') || enemyNear(state, id, 'shadow', 1)));
 }
 
 /** A Shadow Army stands beside a Free Peoples Settlement worth Victory Points. */
@@ -1769,7 +1785,13 @@ function armyMoveScore(state: GameState, actor: Side, from: RegionId, to: Region
   // stepped to Harlindon, "one region closer" to an empty Minas Morgul twelve away (report
   // ovvqr38c2w4nls4k). A/B on aff7339, FP wins vs the heuristic Shadow, f1 / f2 / f3:
   // 1120 -> 1158, 1150 -> 1145, 1135 -> 1161; +639 -580 of 6000 (z 1.7).
-  const farOff = actor === 'fp' && !!target && dist(from, target) > 6;
+  // An Army of one or two units feels no pull past three regions: one Elite and a Leader
+  // stepped from the Grey Havens toward an empty Orthanc exactly six away (report
+  // lxe2cxztqzybbwwj). Measured, FP wins: 1285/1270 -> 1291/1251 of 2000 per seed family (z +0.31, -0.95).
+  const farOff = actor === 'fp' && !!target && (dist(from, target) > 6 || (fpStrength <= 2 && dist(from, target) > 3));
+  // The Grey Havens garrison stays home: nothing it could reach matters, and it is
+  // rarely attacked (report lxe2cxztqzybbwwj). Measured, FP wins: 1285/1270 -> 1288/1260 of 2000 per seed family (z +0.19, -0.62).
+  if (actor === 'fp' && from === 'grey-havens' && !armyHere(state, to, 'shadow')) s -= 60;
   if (target && !farOff && !(actor === 'fp' && settlementCtrl(state, target) === enemy && held(target) && fpStrength < unitCount(state, target))) {
     const open = settlementCtrl(state, target) === enemy && !held(target);
     s += -(dist(to, target) - dist(from, target)) * (open ? 20 : 12) * (pressing ? 1.5 : 1);
@@ -2258,6 +2280,9 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       }
       // Spend a cheap −1 reduction (discard an on-table card) once Corruption is
       // climbing — it costs no Companion and lowers the hit before we absorb it.
+      // Tried 2026-12-14 (report 6rpemtiaou6g6kpt): keeping the card under Foul Thing from the
+      // Deep's forced random casualty when that Companion would cover most of the hit. Rare,
+      // and never ahead: 19 changed games in 6000, 6 won and 13 lost (z -1.61). Left out.
       if (wouldCorrupt >= 7) {
         const reduceCard = legal.find((a) => a.kind === 'huntDamage' && a.mode === 'reduceCard');
         if (reduceCard) return reduceCard;
@@ -2291,6 +2316,9 @@ function resolveChoice(state: GameState, legal: WotrAction[]): WotrAction {
       // On a 1 too when a Will of the West die is in hand and a Minion is in play: Gandalf
       // the White can then come at once, with his Action die, and Strider takes over as
       // Guide (reports 6i5t4m4t5g3w5o4y, 4m2o4b5x323q1i14, 0b6o1772366f0i44).
+      // Tested 2026-12-14 at report oif2n4hrqqerpknx's request, FP wins per 2000 x 2 seed
+      // families against this rule's 1285/1270: always on a 1, 1255/1272 (z -1.59, +0.11);
+      // never on a 1, 1292/1270 (z +0.75, 0.00). Kept as is.
       const whiteAtOnce = state.dice.fp.includes('will')
         && ['saruman', 'witch-king', 'mouth-of-sauron'].some((m) => state.characters.entered.includes(m));
       // Not while the Wizard's Staff is on the table: it leaves with him, unused (report
