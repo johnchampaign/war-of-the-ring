@@ -1143,6 +1143,14 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
   switch (a.kind) {
     case 'moveFellowship':
       // On the Mordor Track, NOT moving costs +1 Corruption/turn — push every turn.
+      // …but only one step a turn while the Shadow is far from a military win (6 VP or
+      // fewer): the turn's first step already spares the +1 Corruption, and every further
+      // step adds a die to the Hunt Box, so each Eye bites harder. With the Shadow at 3 VP
+      // a second step at Corruption 8 drew an Eye for 4 and lost the game (report
+      // cgghf3wg9ugfy8ku). The last step to the Crack of Doom is always taken.
+      // Measured, FP wins: 1128/1118 -> 1274/1270 of 2000 per seed family (z +6.00, +6.03); Corruption deaths 1635 -> 1297 and Ring wins 2162 -> 2429 per 4000, Shadow military wins 119 -> 159; a 4-VP threshold gained less (1229/1244).
+      if (fs.mordor !== null && fs.mordor < 4 && state.flags.fellowshipDeclaredOrMovedThisTurn
+        && (state.victoryPoints?.shadow ?? 0) <= 6) return 12;
       if (fs.mordor !== null) return fs.corruption >= 11 ? 40 : 95;
       // At a Mordor entrance the only way on is to enter Mordor in the next Fellowship
       // phase, which zeroes Progress anyway: a move from here banks nothing and draws a
@@ -1392,6 +1400,10 @@ function score(state: GameState, actor: Side, a: WotrAction, target: RegionId | 
       if (actor === 'fp' && (a.cardId === 'fp-str-04' || a.cardId === 'fp-str-07') && !companionCardRouses(state, a.cardId)) return 3;
       if (actor === 'fp' && a.cardId === 'fp-str-19'
         && (settlementCtrl(state, 'dale') === 'shadow' || armyHere(state, 'dale', 'shadow') || state.reinforcements.north.regular === 0)) return 5;
+      // A two-part recruit card with one part dead does no more than a Muster die, so the
+      // die recruits and the card is kept (report 0aqj1046zd6zn79b: Imrahil of Dol Amroth
+      // with no Gondor Leader left). Measured, FP wins: 1128/1118 -> 1145/1120 of 2000 per seed family (z +1.76, +0.22).
+      if (actor === 'fp' && recruitCardHalfDead(state, a.cardId)) return 5;
       // The Ents Awake (Treebeard, Huorns, Entmoot) roll three dice at 4+ against the Shadow
       // Army in Orthanc, and eliminate Saruman outright when he is there without one. Scored
       // as an ordinary Event card, the Free Peoples never took either chance (report
@@ -2944,6 +2956,30 @@ function huntHitChance(state: GameState): number {
 function mirrorWorth(state: GameState): boolean {
   if (state.fellowship.location === 'lorien' && settlementCtrl(state, 'lorien') !== 'shadow' && state.fellowship.corruption > 0) return true;
   return !state.dice.fp.includes('will') && (canBringAragorn(state) || canBringGandalfWhite(state));
+}
+
+// Free Peoples recruit cards with a second part: a Leader in the same region, or a Strategy draw.
+const FP_TWO_PART_RECRUITS: Record<string, { region: RegionId; nation: Nation; second: 'leader' | 'draw' }> = {
+  'fp-str-14': { region: 'minas-tirith', nation: 'gondor', second: 'leader' }, // Guards of the Citadel
+  'fp-str-17': { region: 'carrock', nation: 'north', second: 'leader' }, // Grimbeorn the Old
+  'fp-str-18': { region: 'dol-amroth', nation: 'gondor', second: 'leader' }, // Imrahil of Dol Amroth
+  'fp-str-22': { region: 'erebor', nation: 'dwarves', second: 'leader' }, // Dáin Ironfoot's Guard
+  'fp-str-15': { region: 'lorien', nation: 'elves', second: 'draw' }, // Celeborn's Galadhrim
+  'fp-str-24': { region: 'woodland-realm', nation: 'elves', second: 'draw' }, // Thranduil's Archers
+  'fp-str-21': { region: 'rivendell', nation: 'elves', second: 'draw' },
+};
+// One part of the card can no longer happen, the Nation is at war, and a Muster die is in
+// hand: the card then does no more than that die would, so it is kept.
+function recruitCardHalfDead(state: GameState, cardId: string): boolean {
+  const c = FP_TWO_PART_RECRUITS[cardId];
+  if (!c) return false;
+  if (state.nations[c.nation].step !== 0) return false;
+  if (!state.dice.fp.some((f) => f === 'muster' || f === 'armyMuster')) return false;
+  const held = settlementCtrl(state, c.region) === 'fp';
+  const pool = state.reinforcements[c.nation] as { regular: number; elite: number; leader?: number };
+  const unitsLive = held && pool.regular + pool.elite > 0;
+  const secondLive = c.second === 'leader' ? held && (pool.leader ?? 0) > 0 : state.cards.fp.draw.strategy.length > 0;
+  return unitsLive !== secondLive;
 }
 
 function chooseEventTarget(state: GameState, legal: WotrAction[]): WotrAction {

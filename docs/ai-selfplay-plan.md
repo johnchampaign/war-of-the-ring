@@ -110,6 +110,23 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-14, the Fellowship paces its Mordor run, and half-dead recruit cards are kept; both ship.**
+  Two reports from one playtester (game 8fug20xzgbv5dxi9). Paired A/B on 377e0ce, 2000 games per
+  seed family, FP wins vs the heuristic Shadow, base 1128 / 1118. No timeouts or gate failures in 20 000 games.
+
+  | change | report | f1 / f2 | flips | verdict |
+  |---|---|---|---|---|
+  | On the Mordor Track, one step a turn while the Shadow has 6 VP or fewer (the last step is always taken) | cgghf3wg9ugfy8ku | 1274 / 1270 | +763 −465 (z +8.5) | win; shipped |
+  | Same, 4 VP or fewer | | 1229 / 1244 | +611 −384 (z +7.2) | win, smaller; not shipped |
+  | A two-part recruit card (Leader or Strategy draw) with one part dead is kept while a Muster die does the same | 0aqj1046zd6zn79b | 1145 / 1120 | +96 −77 (z +1.44) | shipped |
+  | Shipping set (both) | | 1285 / 1270 | +792 −483 (z +8.65) | win; shipped as a set |
+
+  The pace changes how games end, per 4000: Corruption deaths 1635 -> 1297, Ring wins 2162 -> 2429,
+  Shadow military wins 119 -> 159; mean length 12.9 -> 14.8 turns. Every earlier attempt to change
+  how often the Fellowship moves (see the moveFellowship notes) pushed it to move MORE; this one
+  spaces out the Mordor steps instead, so fewer dice sit in the Hunt Box when an Eye is drawn.
+  The human-like yardstick defers to this code, so its baseline moves too. Probe: `scripts/probe-ai-1214.mjs`.
+
 - **2026-12-13, six Free Peoples AI changes from one playtester's reports; six of seven ship.**
   Paired A/B on 7f6e62f (AI identical to e4ed56e), 2000 games per seed family, fresh base arm:
   FP wins vs the heuristic Shadow 1055 / 1062 (f3: 1053). No timeouts or gate failures in 40 000 games.
