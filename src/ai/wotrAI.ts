@@ -2084,7 +2084,13 @@ function cardTier(state: GameState, owner: Side, title: string, cardId: string):
       case 'Nameless Wood': return b.myRolls >= 3 ? 100 : -1;
       case 'Huorn-dark': return b.foeU >= 5 && !b.attacking && b.fortSite ? 96 : -1;
       case "Ents' Rage": return b.myU >= 4 ? 92 : -1;
-      case 'Advantageous Position': return b.attacking || !b.fortSite || (b.st === 'City' && b.pc.round >= 1) ? 88 : -1;
+      // Not in a first round the attacker already fights on 6s, in a City or a Fortification:
+      // the −1 cannot push a 6 any higher. The Fords of Isen, a Fortification, used to slip
+      // through (report bpm3d8v1tgt8biok). Measured, FP wins: 1296/1287 -> 1298/1276 of 2000
+      // per seed family (z +0.17, -0.86); never at the Fords, 1299/1277 (z +0.25, -0.78).
+      case 'Advantageous Position':
+        if (!b.attacking && b.pc.fortified && b.pc.round === 0) return -1;
+        return b.attacking || !b.fortSite || (b.st === 'City' && b.pc.round >= 1) ? 88 : -1;
       case 'Scouts': {
         const from = b.attacking ? b.pc.from : b.pc.to;
         return (REGIONS[from]!.adjacency as RegionId[]).some((r) => (REGIONS[r]!.settlement === 'City' || REGIONS[r]!.settlement === 'Stronghold')

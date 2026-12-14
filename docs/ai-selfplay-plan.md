@@ -110,6 +110,22 @@ Building CWOTR here takes local Makefile copies:
 
 ## Build log
 
+- **2026-12-14, Advantageous Position waits out a first round the attacker already fights on 6s; ships.**
+  Report bpm3d8v1tgt8biok: the Free Peoples played it in the first round at the Fords of Isen. The to-hit
+  number clamps at 6, so the card's −1 does nothing while the attacker needs 6s. The AI already waited in a
+  City; a Fortification slipped through. Paired A/B on d35d1e9, 2000 games per seed family, FP wins vs the
+  heuristic Shadow, base 1296 / 1287 (same as the e16 set arm, so the harness is deterministic). No timeouts
+  or gate failures in 12 000 games.
+
+  | change | report | f1 / f2 | flips | verdict |
+  |---|---|---|---|---|
+  | No Advantageous Position while the attacker already hits only on 6s (first round, City or Fortification) | bpm3d8v1tgt8biok | 1298 / 1276 | +147 −156 (z −0.52) | flat; shipped |
+  | Never at the Fords of Isen in defence | bpm3d8v1tgt8biok | 1299 / 1277 | +149 −156 (z −0.40) | flat; not shipped |
+
+  The situation is rare (Osgiliath, the other Fortification, belongs to no Nation, so the card's condition
+  never holds there). Probe: `scripts/probe-ai-1214c.mjs`. Also: the `test` script's chain had three probes
+  doubled by an earlier `&` in a sed replacement (each ran twice, once with stray arguments); cleaned up.
+
 - **2026-12-14, four Free Peoples AI changes from one playtester's reports; Gandalf rule tested and kept.**
   Five reports (game sdl1ply50t0adi5t). Paired A/B on 2d1e3c4, 2000 games per seed family, FP wins vs
   the heuristic Shadow, base 1285 / 1270 (f3: 1311). No timeouts or gate failures in 40 000 games.
