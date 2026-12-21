@@ -20,7 +20,7 @@ const FACE_LABEL: Record<string, string> = { character: 'a Character', army: 'an
 const COMPANION_SET = new Set(['gandalf-grey', 'strider', 'boromir', 'legolas', 'gimli', 'meriadoc', 'peregrin', 'aragorn', 'gandalf-white']);
 /** Roll min(5, count) dice; count hits on `target`+. */
 const rollDiceFaces = (state: GameState, count: number, target: number): { hits: number; dice: number[] } =>
-  withRng(state, (rng) => { const dice: number[] = []; for (let i = 0; i < Math.min(5, count); i++) dice.push(rng.rollDie(6)); return { hits: dice.filter((d) => d >= target).length, dice }; });
+  withRng(state, 'eventDice', (rng) => { const dice: number[] = []; for (let i = 0; i < Math.min(5, count); i++) dice.push(rng.rollDie(6)); return { hits: dice.filter((d) => d >= target).length, dice }; });
 /** "<card> scores 3 hits on <target> [5 6 5]" — every Event-card roll is logged with
  *  its faces, so a roll that scores nothing still shows what came up (player report
  *  1v3t0v4f3i0q484r). */
@@ -507,7 +507,7 @@ register('fp-char-09', { // Athelas
   apply(state) {
     const guideIsStrider = state.fellowship.guide === 'strider';
     const need = guideIsStrider ? 3 : 5;
-    const dice = withRng(state, (rng) => [rng.rollDie(6), rng.rollDie(6), rng.rollDie(6)]);
+    const dice = withRng(state, 'eventDice', (rng) => [rng.rollDie(6), rng.rollDie(6), rng.rollDie(6)]);
     const healed = dice.filter((d) => d >= need).length;
     log(state, null, 'event', `Athelas roll [${dice.join(' ')}] — each ${need}+ sheds 1 Corruption`);
     heal(state, healed);
@@ -610,7 +610,7 @@ register('sh-char-08', { // Candles of Corpses: +1 corruption per die 4+ (6 if G
   canPlay: (state) => !fellowshipInFpSettlement(state),
   apply(state) {
     const t = isGollumGuide(state) ? 6 : 4;
-    const dice = withRng(state, (rng) => [rng.rollDie(6), rng.rollDie(6), rng.rollDie(6)]);
+    const dice = withRng(state, 'eventDice', (rng) => [rng.rollDie(6), rng.rollDie(6), rng.rollDie(6)]);
     const c = dice.filter((d) => d >= t).length;
     // Log the roll itself, so a roll that scores nothing still leaves a line (player
     // report 1h130h255q0g483c: "doesn't log anything if it rolls zero").
@@ -1305,7 +1305,7 @@ register('fp-char-22', {
     //    destroyed (with its Nazgûl/Minions) if it cannot.
     if (armySide(state, region) === 'shadow') {
       for (const n of SHADOW_NATIONS) { const u = dst.units[n]; if (u && u.regular + u.elite > 0) onArmyAttacked(state, n, region); }
-      const die = withRng(state, (rng) => rng.rollDie(6));
+      const die = withRng(state, 'eventDice', (rng) => rng.rollDie(6));
       // The hits are logged BEFORE the casualties they cause (player report
       // 5a2d6z5y7037406d), and the Shadow chooses which units take them, like every
       // other card that rolls at an Army; the retreat follows once they are taken.
@@ -2715,7 +2715,7 @@ register('sh-char-13', {
   apply(state) {
     if (isGollumGuide(state)) { sufferCorruption(state, 1, 'with Gollum as the Guide'); return; }
     const pool = state.fellowship.companions.filter((c) => COMPANION_SET.has(c));
-    const companion = withRng(state, (rng) => rng.pick(pool));
+    const companion = withRng(state, 'randomCompanion', (rng) => rng.pick(pool));
     state.pendingChoice = { owner: 'fp', kind: 'lureChoice', data: { companion, level: levelOf(companion) } };
     log(state, null, 'event', `Lure of the Ring tempts ${characterDef(companion)?.name ?? companion} (Level ${levelOf(companion)})`);
   },

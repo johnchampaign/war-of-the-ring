@@ -85,7 +85,7 @@ function drawTile(state: GameState): { tile: HuntTileDef; ref: TileRef } {
   }
   const n = h.pool.length + h.specialsInPool.length;
   if (n === 0) return { tile: STANDARD_TILE_LIST[0]!, ref: { std: 0 } }; // exhausted safety net
-  const pick = withRng(state, (rng) => rng.int(n));
+  const pick = withRng(state, 'huntTile', (rng) => rng.int(n));
   if (pick < h.pool.length) {
     const idx = h.pool.splice(pick, 1)[0]!;
     h.drawn.push(idx);
@@ -211,7 +211,7 @@ function applyHuntTile(state: GameState, tile: HuntTileDef, successes: number, o
   let damage = 0;
   if (typeof tile.value === 'number') damage = tile.value;
   else if (tile.value === 'eye') damage = successes;
-  else if (tile.value === 'die') damage = withRng(state, (rng) => rng.rollDie(6));
+  else if (tile.value === 'die') damage = withRng(state, 'huntTileDie', (rng) => rng.rollDie(6));
   logDraw(state, tile, damage, extra ? opts.source : undefined);
 
   // Gollum's Guide ability (passive): a standard NUMBERED tile's Reveal icon does
@@ -531,7 +531,7 @@ export function drawHuntTileNumber(state: GameState, source: string, outcome: (n
   const isFpSpecial = 'spec' in ref && ref.spec.startsWith('fp-');
   const n = isEye || isFpSpecial ? null
     : typeof tile.value === 'number' ? tile.value
-    : withRng(state, (rng) => rng.rollDie(6)); // 'die' tile: roll for the number
+    : withRng(state, 'huntTileDie', (rng) => rng.rollDie(6)); // 'die' tile: roll for the number
   recordCardDraws(state, source, [{ tile, ...(tile.value === 'die' && n !== null ? { rolled: n } : {}) }], outcome(n));
   // The same draw line as a Hunt draw ("Shadow draws a 3"), not a card-specific
   // "tile number 3" wording (player report 4p396o3y0p4o5z45).
@@ -561,7 +561,7 @@ export function resolveHunt(state: GameState, dieEnters = true): void {
 /** Roll the Hunt dice (each hits on 6+ after the box bonus; 1 always fails) plus the
  *  allowed re-rolls, and draw on a success. */
 function huntRoll(state: GameState, level: number, bonus: number, rerolls: number): void {
-  const { successes, dice, rerollDice } = withRng(state, (rng) => {
+  const { successes, dice, rerollDice } = withRng(state, 'huntRoll', (rng) => {
     const faces: number[] = [], rfaces: number[] = [];
     let hits = 0;
     const failedIdx: number[] = [];
@@ -751,7 +751,7 @@ export function resolveHuntDamage(state: GameState, mode: 'corruption' | 'guide'
   if (fs.companions.length > 0) {
     const victim = mode === 'guide'
       ? (fs.companions.includes(fs.guide) ? fs.guide : fs.companions[0]!)
-      : withRng(state, (rng) => rng.pick(fs.companions));
+      : withRng(state, 'randomCompanion', (rng) => rng.pick(fs.companions));
     const level = eliminateCompanionInline(state, victim, d.damage, mode === 'guide' ? 'guide' : 'random');
     repromptOrFinish(state, Math.max(0, d.damage - level), true);
   } else {
@@ -881,7 +881,7 @@ export function resolveWornWithSorrow(state: GameState, pick: 'hand' | string): 
   if (pick === 'hand') {
     const handChars = cards.hand.filter(isChar);
     if (!handChars.length) return;
-    const card = withRng(state, (rng) => rng.pick(handChars));
+    const card = withRng(state, 'randomCard', (rng) => rng.pick(handChars));
     cards.hand.splice(cards.hand.indexOf(card), 1);
     // A card discarded from a HAND is discarded face down (p.22): the owner sees
     // which one went (so a vanished card is not a mystery — player report: "two

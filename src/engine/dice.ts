@@ -29,5 +29,5 @@ export function poolSize(state: GameState, side: Side): number {
 /** Roll a side's available pool (count minus any dice held in the Hunt Box). */
 export function rollPool(state: GameState, side: Side, count: number): DieFace[] {
   const faces = side === 'fp' ? FP_DIE_FACES : SHADOW_DIE_FACES;
-  return withRng(state, (rng) => Array.from({ length: count }, () => rng.pick(faces)));
+  return withRng(state, 'actionDice', (rng) => Array.from({ length: count }, () => rng.pick(faces)));
 }
