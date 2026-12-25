@@ -349,8 +349,36 @@ export function musterEmptyNote(view: Pick<GameState, 'reinforcements'>, region:
   if (sideOfNation(nation) === 'fp') { if (r.leader <= 0) out.push('Leaders'); }
   else if (nation === 'sauron' && (r.nazgul ?? 0) <= 0) out.push('Nazgûl');
   if (!out.length) return null;
-  const who = nation === 'north' ? 'the North' : ['elves', 'dwarves', 'southrons'].includes(nation) ? `the ${nationName(nation)}` : nationName(nation);
-  return `None left in reinforcements for ${who}: ${out.join(', ')}.`;
+  return `None left in reinforcements for ${nationWithArticle(nation)}: ${out.join(', ')}.`;
+}
+const nationWithArticle = (nation: Nation): string =>
+  nation === 'north' ? 'the North' : ['elves', 'dwarves', 'southrons'].includes(nation) ? `the ${nationName(nation)}` : nationName(nation);
+
+/** Cards that do nothing at all without one of these figures in reinforcements, so an
+ *  empty pool alone makes them unplayable. Cards that also draw or move something, or
+ *  recruit for two Nations, are left out: for them it is never the whole reason. */
+const CARD_NEEDS: Record<string, { nation: Nation; figures: Array<'regular' | 'elite'> }> = {
+  'fp-str-13': { nation: 'elves', figures: ['regular', 'elite'] }, // Círdan's Ships
+  'sh-str-11': { nation: 'isengard', figures: ['regular'] }, // Rage of the Dunlendings
+  'sh-str-13': { nation: 'isengard', figures: ['regular', 'elite'] }, // Half-orcs and Goblin-men
+  'sh-str-14': { nation: 'sauron', figures: ['regular', 'elite'] }, // Olog-hai
+  'sh-str-15': { nation: 'sauron', figures: ['elite'] }, // Hill-trolls
+  'sh-str-17': { nation: 'southrons', figures: ['regular'] }, // Many Kings
+  'sh-str-20': { nation: 'sauron', figures: ['regular'] }, // Orcs Multiplying Again
+  'sh-str-21': { nation: 'southrons', figures: ['regular'] }, // Horde from the East
+  'sh-str-22': { nation: 'sauron', figures: ['regular', 'elite'] }, // Monsters Roused
+  'sh-str-24': { nation: 'sauron', figures: ['regular'] }, // Pits of Mordor
+};
+/** Why a card in hand can't be played, when the reason is that its figures have run
+ *  out: a player with Sauron At War and all six Sauron Elites on the map read the greyed
+ *  Hill-trolls as a bug (player report 2g1a222z3u2f6n0a). Null for any other reason. */
+export function cardEmptyNote(view: Pick<GameState, 'reinforcements'>, cardId: string): string | null {
+  const need = CARD_NEEDS[cardId];
+  if (!need) return null;
+  const r = view.reinforcements[need.nation];
+  if (!r || need.figures.some((f) => r[f] > 0)) return null;
+  const names = need.figures.map((f) => (f === 'elite' ? 'Elites' : 'Regulars')).join(' or ');
+  return `Can't be played now: no ${names} left in reinforcements for ${nationWithArticle(need.nation)}.`;
 }
 export const isSecondMusterTarget = (a: WotrAction): a is Extract<WotrAction, { kind: 'recruitSecond' }> =>
   a.kind === 'recruitSecond' && !a.done && !!a.region;

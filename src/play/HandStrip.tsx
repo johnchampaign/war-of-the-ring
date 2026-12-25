@@ -10,6 +10,7 @@ import eventCards from '../../assets/event-cards.json';
 import { CardTypeBadge } from './cardTypeBadge';
 import { FACE } from './DiceTray';
 import { cardSideLine } from './names';
+import { cardEmptyNote } from './actionText';
 
 const CARD = new Map<string, any>((eventCards as { cards: any[] }).cards.map((c) => [c.id, c]));
 
@@ -47,7 +48,7 @@ export function HandStrip({ view, you, onHoverCard, playable, onPlay, busy }: {
       </ScrollRow>
       {/* The "Hand (N) · hover to preview · click to enlarge" line under the cards is
           gone — space the cards want more (player report 0e4z5e1m4z4p3t32). */}
-      {zoom && <CardZoom id={zoom} onClose={() => setZoom(null)}
+      {zoom && <CardZoom id={zoom} onClose={() => setZoom(null)} why={zoomAct ? null : cardEmptyNote(view, zoom)}
         play={zoomAct && onPlay && !busy ? () => { setZoom(null); onPlay(zoomAct); } : null} />}
     </div>
   );
@@ -187,11 +188,13 @@ function HandCard({ id, onZoom, onHover, lit: playable }: { id: string; onZoom: 
 
 // Click-to-enlarge: full card art (or full text) over a dimmed backdrop. Exported so
 // the opponent's-turn recap can pop the same enlarged view from a logged card play.
-export function CardZoom({ id, onClose, play }: { id: string; onClose: () => void;
+export function CardZoom({ id, onClose, play, why }: { id: string; onClose: () => void;
   /** A card in your own hand: the Play button row under it — the handler when the card
    *  can be played now, null to show the button greyed out. Omitted (a card on the
    *  table, in the log, in a decision) = no button row. */
-  play?: (() => void) | null }) {
+  play?: (() => void) | null;
+  /** Why the card can't be played, when the screen knows (figures run out). */
+  why?: string | null }) {
   const bar = play !== undefined;
   const art = useCardArt(id);
   const def = CARD.get(id);
@@ -215,9 +218,10 @@ export function CardZoom({ id, onClose, play }: { id: string; onClose: () => voi
         </div>
       )}
       {/* Below the card, not above it (player report 2k711o5f0q4x5y2k). */}
+      {bar && why && <div data-testid="zoom-why" style={{ fontSize: 14, color: '#f0e9d8', background: '#211c14', borderRadius: 6, padding: '6px 12px', maxWidth: '88vw', textAlign: 'center' }}>{why}</div>}
       {bar && (
         <div style={{ display: 'flex', gap: 8 }} onClick={(e) => e.stopPropagation()}>
-          <button onClick={play ?? undefined} disabled={!play} data-testid="zoom-play" title={play ? undefined : 'This card can\'t be played right now'}
+          <button onClick={play ?? undefined} disabled={!play} data-testid="zoom-play" title={play ? undefined : why ?? 'This card can\'t be played right now'}
             style={{ padding: '10px 22px', fontSize: 16, fontWeight: 700, borderRadius: 8, background: '#4a5a3a', color: '#f0e9d8', border: '1px solid #6a7', cursor: play ? 'pointer' : 'default', ...(play ? {} : { opacity: 0.4, filter: 'grayscale(1)' }) }}>Play this card</button>
           <button onClick={onClose} style={{ padding: '10px 18px', fontSize: 16, borderRadius: 8, background: '#3a3326', color: '#f0e9d8', border: '1px solid #554', cursor: 'pointer' }}>Cancel</button>
         </div>
