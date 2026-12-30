@@ -59,6 +59,15 @@ export function redactStateForViewer(state: GameState, viewer: Side | null): Gam
     const faceDown = (id: string | null | undefined) => (!id ? null : EVENT_BY_ID[id]?.deck === 'Character' ? 'hidden-character' : 'hidden-strategy');
     if (viewer !== v.pendingCombat.attacker) v.pendingCombat.attackerCard = faceDown(v.pendingCombat.attackerCard);
     if (viewer !== v.pendingCombat.defender) v.pendingCombat.defenderCard = faceDown(v.pendingCombat.defenderCard);
+    // The engine moves a card to its owner's discard pile the moment it is committed, and
+    // that pile is open: the defender could read the attacker's face-down card there. It
+    // stays out of the pile until the reveal.
+    for (const [side, id] of [[state.pendingCombat!.attacker, state.pendingCombat!.attackerCard], [state.pendingCombat!.defender, state.pendingCombat!.defenderCard]] as const) {
+      if (!id || side === viewer) continue;
+      const pile = v.cards[side].discard[EVENT_BY_ID[id]?.deck === 'Character' ? 'character' : 'strategy'];
+      const i = pile.lastIndexOf(id);
+      if (i >= 0) pile.splice(i, 1);
+    }
   }
 
   // Log: public entries + the viewer's own secret ones (log-format v2: `secret`
