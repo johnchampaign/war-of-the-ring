@@ -1,7 +1,8 @@
 // Cloudflare Pages Function: the /api/* lobby for online async play. Routes map
 // onto the framework GameServer (see _lib/server.ts). Token auth via ?as=TOKEN.
 // Mirrors the integration-guide route table.
-import { makeServer, makeStore, stampLogTime, fetchLogTimes, type Env, backendStats, fetchReportBodies } from '../_lib/server';
+import { makeServer, makeStore, stampLogTime, rewindLogTimes, fetchLogTimes, type Env, backendStats, fetchReportBodies } from '../_lib/server';
+import { parseUndoBody, undoMove } from '../_lib/undo';
 import { ConflictError, type BugReportRow } from 'digital-boardgame-framework/server';
 import { createGame } from '../../src/engine/setup';
 import { startGame } from '../../src/adapter/wotrAdapter';
@@ -52,6 +53,8 @@ export const onRequest = async (context: Ctx): Promise<Response> => {
       // { shadow: 'standard' }). Only known sides + difficulties are honoured;
       // the server drives those seats and auto-rates them as ai:war-of-the-ring:<key>.
       const ai = sanitizeAi(body?.ai);
+      // Take-backs need an opponent who can agree to them (docs/online-undo.md).
+      if (body?.undo === true && !ai) initialState.undoRule = 'ask';
       const result = await server.createGame({
         initialState,
         players: ['fp', 'shadow'],
@@ -239,6 +242,23 @@ export const onRequest = async (context: Ctx): Promise<Response> => {
           if (context.waitUntil) context.waitUntil(stamp); else await stamp;
         }
         return json(result);
+      }
+      // Take-backs (docs/online-undo.md). GET is a cheap "has anything changed?" for a
+      // page whose turn it is, which otherwise doesn't refresh: a request from the
+      // opponent arrives then. POST { op:'ask', count } | { op:'allow'|'refuse'|'withdraw', to }.
+      if (sub === 'undo' && (method === 'GET' || method === 'POST')) {
+        const store = makeStore(env);
+        const meta = await store.getGameMeta(gameId);
+        if (!meta) throw new Error('Game not found');
+        const you = Object.entries(meta.tokens).find(([, t]) => t === token)?.[0];
+        if (you !== 'fp' && you !== 'shadow') throw new Error('Invalid token');
+        if (method === 'GET') return json({ turn: (await store.getLatest(gameId))?.turn ?? 0 });
+        const body = parseUndoBody(await safeJson(request));
+        if (!body) return json({ error: 'bad undo request' }, 400);
+        const r = await undoMove(store, gameId, you, body);
+        if (r.refused) return json({ error: r.refused }, 400);
+        if (r.logSeq != null) await rewindLogTimes(env, gameId, r.logSeq, you);
+        return json(await server.fetch(gameId, token));
       }
       // GET /api/games/:id/log-times — PUBLIC: wall-clock receipt time per move
       // ({ times: [{seq, at, seat}] }, ascending). Transport metadata only — no

@@ -7,12 +7,17 @@
 // but faithful + future-proof).
 import type { GameState, Side } from '../engine/types';
 import { EVENT_BY_ID } from '../engine/data';
+import { undoOffer } from './undo';
 
 export function redactStateForViewer(state: GameState, viewer: Side | null): GameState {
   const v: GameState = JSON.parse(JSON.stringify(state));
   v.rngState = 0; // never expose the RNG (it determines future Hunt draws / rolls)
   // The Shadow AI's campaign roll: the FP player must not learn the opening plan.
   if (viewer !== 'shadow') delete v.shadowPlanRoll;
+  // Take-backs: the trail names cards still held, so each seat gets only its own offer.
+  delete v.undoTrail; delete v.undoSeq; delete v.undoHead; delete v.undoRefusedAt;
+  const offer = viewer ? undoOffer(state, viewer) : undefined;
+  if (offer) v.undoOffer = offer;
 
   if (state.winner) return v; // game over — reveal all (rng stays hidden, irrelevant)
 

@@ -155,6 +155,7 @@ function Lobby({ onStart, onResume }: { onStart: (aiSide?: 'fp' | 'shadow') => v
   };
   const [invites, setInvites] = useState<Record<'fp' | 'shadow', string> | null>(null);
   const [creating, setCreating] = useState(false);
+  const [allowUndo, setAllowUndo] = useState(false);
   // Best-effort play counter from the games hub (never blocks the lobby).
   const [plays, setPlays] = useState<number | null>(null);
   useEffect(() => {
@@ -165,7 +166,7 @@ function Lobby({ onStart, onResume }: { onStart: (aiSide?: 'fp' | 'shadow') => v
   }, []);
   const createOnline = async () => {
     setCreating(true);
-    try { const r = await createOnlineGame(); setInvites(r.invites); }
+    try { const r = await createOnlineGame({ undo: allowUndo }); setInvites(r.invites); }
     catch (e) { alert('Online create failed (needs the deployed server): ' + (e as Error).message); }
     finally { setCreating(false); }
   };
@@ -221,6 +222,10 @@ function Lobby({ onStart, onResume }: { onStart: (aiSide?: 'fp' | 'shadow') => v
         <button onClick={() => startGuarded()} style={secondary}>Play hotseat</button>
         <div style={{ fontSize: 12, color: '#887', textAlign: 'left', margin: '14px 4px 4px' }}>Two players, two devices:</div>
         <button onClick={createOnline} disabled={creating} style={secondary}>{creating ? 'Creating…' : 'Play online'}</button>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'baseline', textAlign: 'left', fontSize: 13, color: '#cb9', margin: '2px 4px 0', cursor: 'pointer' }}>
+          <input type="checkbox" checked={allowUndo} onChange={(e) => setAllowUndo(e.target.checked)} />
+          <span>Allow undo, if the opponent agrees (never past dice, card draws or anything revealed)</span>
+        </label>
         {invites && (
           <div style={{ marginTop: 18, textAlign: 'left', background: '#1a160f', padding: 14, borderRadius: 8 }}>
             <p>Share these seat links (one per player):</p>

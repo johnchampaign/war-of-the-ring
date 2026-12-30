@@ -354,6 +354,15 @@ export interface PendingCombat {
   rearguard?: { units: Partial<Record<Nation, { regular: number; elite: number }>>; leaders: number; nazgul: number; characters: string[] };
 }
 
+// --- Take-backs in online games (src/adapter/undo.ts, docs/online-undo.md) ---
+/** Why a step can't be taken back: dice or a Hunt tile, a card drawn, something hidden
+ *  shown, or the game ended. */
+export type UndoFinalReason = 'dice' | 'cards' | 'shown' | 'over';
+/** One step played. `action` is a WotrAction (the engine doesn't import the adapter's type). */
+export interface UndoStep { id: number; prev: number; side: Side; action: unknown; stop?: UndoFinalReason }
+/** What a seat may ask to take back now, newest first, or why nothing. */
+export interface UndoOffer { steps: unknown[]; blocked?: UndoFinalReason | 'opponent' | 'refused' | 'none' }
+
 // --- The whole game state ------------------------------------------------
 export interface GameState {
   schemaVersion: 1;
@@ -453,6 +462,18 @@ export interface GameState {
    *  card every round, even holding none it can play, so the skip does not tell the
    *  opponent about the hand (⚙ Settings; John's call 2026-11-23). */
   prefs?: { alwaysAskCombatCard?: Partial<Record<Side, boolean>> };
+  /** Online take-backs. `undoRule` is set when the game is created; the rest is bookkeeping
+   *  the server keeps and views never show, except the open request and `undoCount` (how
+   *  many were granted, so a page can tell the board was wound back). `undoOffer` exists
+   *  only in a view. */
+  undoRule?: 'ask';
+  undoSeq?: number;
+  undoHead?: number;
+  undoTrail?: UndoStep[];
+  undoRefusedAt?: number;
+  undoCount?: number;
+  undoRequest?: { by: Side; to: number; steps: unknown[] };
+  undoOffer?: UndoOffer;
   winner: Side | null;
   winReason: string | null;
   /** Structured turn log (public + side-tagged entries). */

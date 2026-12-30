@@ -34,6 +34,13 @@ export interface UndoStatus { canUndo: boolean; foreknowledge: boolean; reason?:
  *  every upload was indistinguishable, so human-vs-human games were invisible). */
 export type GameMode = 'vs-ai' | 'hotseat' | 'online';
 
+/** Take-backs with the opponent's agreement (docs/online-undo.md). `turn` is the number of
+ *  the server's latest stored position, a cheap way to see that something changed. */
+export interface OnlineUndo {
+  send(body: { op: 'ask'; count: number } | { op: 'allow' | 'refuse' | 'withdraw'; to: number }): Promise<void>;
+  turn(): Promise<number>;
+}
+
 export interface GameClientApi {
   /** Play mode + which side the AI holds (null/undefined when no local AI). */
   mode?: GameMode;
@@ -49,8 +56,8 @@ export interface GameClientApi {
    *  clock-free, so time lives at the transport layer (feature F). Optional —
    *  a client without it just shows an undated log. */
   logTimes?(): Promise<LogTime[]>;
-  // Local-only undo (hotseat / vs AI). Absent on the online client (server-side undo
-  // is a separate, deferred feature). undoStatus is a synchronous read of the local
+  // Local-only undo (hotseat / vs AI). Absent on the online client, which has
+  // `onlineUndo` instead: there the opponent has to agree. undoStatus is a synchronous read of the local
   // history; undo() reverts one action and returns the refreshed view.
   undo?(): Promise<ViewResult>;
   undoStatus?(): UndoStatus;
@@ -59,6 +66,7 @@ export interface GameClientApi {
   aiHeld?(): boolean;
   resumeAI?(): Promise<ViewResult>;
   // Online-only (absent on the hotseat client):
+  onlineUndo?: OnlineUndo;
   /** The seats the server AI plays (an online game against the AI has no one to chat with). */
   aiSeats?(): Promise<string[]>;
   listMessages?(): Promise<ChatMessage[]>;
@@ -144,6 +152,13 @@ export function makeGameClient(
     // Never-silent: resolves only on a server-confirmed reportId; rejects on network
     // error / non-OK status / unparseable body / missing id (framework helper).
     report: (body) => submitReportViaHttp(`${base}/report${q}`, body),
+    onlineUndo: {
+      send: async (body) => {
+        const r = await post('/undo', body) as { error?: string };
+        if (r?.error) throw new Error(r.error === 'conflict' ? 'The game moved on in the meantime. Please look again.' : r.error);
+      },
+      turn: () => fetch(`${base}/undo${q}`).then((r) => r.json()).then((r) => Number(r?.turn) || 0),
+    },
     logTimes: () => fetch(`${base}/log-times${q}`).then((r) => r.json()).then((r) => r.times ?? []),
     aiSeats: () => fetch(`${base}/seats${q}`).then((r) => r.json()).then((r) => (Array.isArray(r?.ai) ? r.ai : [])),
     listMessages: () => fetch(`${base}/chat${q}`).then((r) => r.json()),
@@ -167,11 +182,11 @@ export async function claimSeat(gameId: string, token: string, identityToken: st
  *  Pass `ai` to seat the server-driven leaderboard AI on a side, e.g.
  *  `{ shadow: 'standard' }` for a human Free Peoples vs the AI Shadow. */
 export async function createOnlineGame(
-  opts: { ai?: Partial<Record<'fp' | 'shadow', string>> } = {},
+  opts: { ai?: Partial<Record<'fp' | 'shadow', string>>; /** Take-backs, if the opponent agrees. */ undo?: boolean } = {},
 ): Promise<{ gameId: string; invites: Record<'fp' | 'shadow', string> }> {
   return fetch('/api/games', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(opts.ai ? { ai: opts.ai } : {}),
+    body: JSON.stringify({ ...(opts.ai ? { ai: opts.ai } : {}), ...(opts.undo ? { undo: true } : {}) }),
   }).then((r) => r.json());
 }
 

@@ -137,6 +137,13 @@ export async function stampLogTime(env: Env, gameId: string, logSeq: number, sea
   } catch { /* best-effort */ }
 }
 
+/** After a take-back the log is shorter, and new entries reuse the numbers of the ones
+ *  taken back: drop those receipt times, then stamp the restored log's last line. */
+export async function rewindLogTimes(env: Env, gameId: string, logSeq: number, seat: string): Promise<void> {
+  try { await supabase(env).from('dbf_log_times').delete().eq('game_id', gameId).gte('log_seq', logSeq); } catch { /* best-effort */ }
+  await stampLogTime(env, gameId, logSeq, seat);
+}
+
 /** All receipt times for a game, ascending by seq. Non-PII transport metadata
  *  (a wall-clock instant + which seat moved — the same information the
  *  opponent's "moved" broadcast already carries), so it's a public read under

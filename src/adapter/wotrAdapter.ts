@@ -4,6 +4,7 @@
 import type { GameAdapter } from 'digital-boardgame-framework';
 import type { GameState, Side } from '../engine/types';
 import type { WotrAction, MoveSel } from './wotrAction';
+import { trackStep } from './undo';
 import {
   advance, consumeDie, passResolutionTurn, huntAllocationBounds, checkRingVictory,
 } from '../engine/phases';
@@ -1866,6 +1867,7 @@ export const wotrAdapter: GameAdapter<GameState, WotrAction, Side> = {
   applyAction(state, action, actor) {
     const next = clone(state);
     dispatch(next, action, actor);
+    if (state.undoRule) trackStep(state, next, action, actor);
     return next;
   },
   tryApplyAction(state, action, actor) {

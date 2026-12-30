@@ -34,7 +34,7 @@ Entry shape:
 | `muster` | recruitment and reinforcement placement | — |
 | `politics` | political-track advancement / nation activation | — |
 | `victory` | victory declaration | — |
-| `undo` | an undo was applied | — |
+| `undo` | an undo was applied: past a random outcome in a local game, or online with the opponent's agreement (docs/online-undo.md); the undone entries are gone | — |
 
 ## Two standing invariants (both came from players auditing the log)
 

@@ -29,6 +29,7 @@ import { NoticePopup, NoticeText, noticePending, ROLL_QUESTIONS } from './Notice
 import { TurnSummary } from './TurnSummary';
 import { LogPanel, CopyLogButton } from './LogPanel';
 import { fullLog } from './fullLog';
+import { UndoPanel } from './UndoPanel';
 import { GameOverUpload, UploadLogButton } from './GameOverUpload';
 import { DiceStats } from './DiceStats';
 import { useSettings } from './settings';
@@ -278,7 +279,7 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
   // so it waits here for a confirm; `noEffectOk` lets the confirmed one through.
   const [noEffect, setNoEffect] = useState<Extract<WotrAction, { kind: 'playEvent' }> | null>(null);
   const noEffectOk = useRef<WotrAction | null>(null);
-  // "Done" on a card that can still attack: online there is no Undo, so it asks once.
+  // "Done" on a card that can still attack: online an Undo needs the opponent's agreement, if there is one at all, so it asks once.
   const [endCard, setEndCard] = useState<Extract<WotrAction, { kind: 'eventTarget' }> | null>(null);
   const endCardOk = useRef<WotrAction | null>(null);
   const submit = useCallback(async (a: WotrAction) => {
@@ -428,6 +429,23 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
     setBattleSeen(was ? Math.min(was.battle, top.battle) : top.battle);
     setNoticeSeen(was ? Math.min(was.notice, top.notice) : top.notice);
   }, [g.view, undoTick]);
+  // An online take-back the opponent agreed to rewinds the same numbers, for both players
+  // (docs/online-undo.md). Nothing drawn or rolled is ever taken back, but a battle or a
+  // notice can end in a step that is, so the markers come back down to the restored game;
+  // and a move half-planned on the old board is dropped.
+  const undoCount = g.view?.undoCount ?? 0;
+  const undoneSeen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!g.view) return;
+    const before = undoneSeen.current;
+    undoneSeen.current = undoCount;
+    if (before === null || before === undoCount) return;
+    const maxSeq = (xs: Array<{ seq: number }> | undefined) => (xs ?? []).reduce((m, x) => Math.max(m, x.seq), 0);
+    const top = { hunt: maxSeq(g.view.hunt?.draws), battle: g.view.lastBattle?.seq ?? 0, notice: maxSeq(g.view.notices) };
+    setHuntSeen((n) => Math.min(n, top.hunt)); setBattleSeen((n) => Math.min(n, top.battle)); setNoticeSeen((n) => Math.min(n, top.notice));
+    setSelected(null); setCharPick(null); setMoveMenu(null); setMoveDraft(null); setBlockMsg(null); setDie(null);
+    setMinionPick(null); setNazPick(null); setCompPick(null); setDiePick(null); setEndCard(null); setNoEffect(null);
+  }, [g.view, undoCount]);
   // Local play against the AI: the AI waits while a result of the human's own action is
   // still on screen (localClient aiHeld) and moves once it is clicked through — the same
   // tests the popups use to show themselves, so it cannot wait on a popup that is not
@@ -1172,6 +1190,9 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
   const statusTrailing = (
     <>
       {undoButton}
+      {client.onlineUndo && g.view?.undoRule === 'ask' && !g.gameOver && (g.you === 'fp' || g.you === 'shadow') && (
+        <UndoPanel view={g.view} you={g.you} yourTurn={g.yourTurn} turn={g.turn} api={client.onlineUndo} refresh={g.refresh} />
+      )}
       <button onClick={() => setLogOpen(true)} title="Open the game log"
         style={{ ...barBtn, cursor: 'pointer', background: '#33302a', color: '#e9e1cc', border: '1px solid #5a4a2a' }}>📜 Log</button>
       <SettingsButton style={barBtn} />

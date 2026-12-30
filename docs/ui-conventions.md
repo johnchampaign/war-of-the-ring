@@ -62,4 +62,5 @@ note (player report 5u216m0a0x3v0362).
 When a card has a second clause open on the same map, the one line names both ("click a
 region with Nazgûl, then where they fly; or click an Army with a Nazgûl to move or
 attack"). Pressing "Done" while the card could still attack asks once, online only: a
-local game has Undo (player report 1ffjnq6nkegcsz7q).
+local game has Undo, and an online one at most a take-back the opponent must agree to
+(player report 1ffjnq6nkegcsz7q).
