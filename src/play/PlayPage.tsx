@@ -37,7 +37,7 @@ import { ReportButton } from './ReportButton';
 import { ReportResponseModal } from './ReportResponseModal';
 import { getReporterId, getSeenResponses, markResponseSeen } from './reporterId';
 import { HoverPreview, type Hover } from './HoverPreview';
-import { dieOptions, describeAction, isCardRecruitTarget, isCardArmyMoveTarget, isSplitCardAttack, isSecondMusterTarget, musterEmptyNote, trivialDie, isCardRegionPick } from './actionText';
+import { dieOptions, describeAction, isCardRecruitTarget, isCardArmyMoveTarget, isSplitCardAttack, isSecondMusterTarget, musterEmptyNote, trivialDie, isCardRegionPick, cardFigurePickHint, endsCardWithoutAttack } from './actionText';
 import { moveBlockReason, musterBlockReason, cardRouteNextSteps, regionHops, companionLandingActivates, unitCount, STACKING_LIMIT } from '../engine/armies';
 import { basicMoveHintsApply } from './blockHints';
 import { panelShowsAction, isSpatial, isCardCompanionMove } from './panelFilter';
@@ -278,11 +278,18 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
   // so it waits here for a confirm; `noEffectOk` lets the confirmed one through.
   const [noEffect, setNoEffect] = useState<Extract<WotrAction, { kind: 'playEvent' }> | null>(null);
   const noEffectOk = useRef<WotrAction | null>(null);
+  // "Done" on a card that can still attack: online there is no Undo, so it asks once.
+  const [endCard, setEndCard] = useState<Extract<WotrAction, { kind: 'eventTarget' }> | null>(null);
+  const endCardOk = useRef<WotrAction | null>(null);
   const submit = useCallback(async (a: WotrAction) => {
     if (inFlight.current) return;
     if (a.kind === 'playEvent' && g.view && healsNothing(g.view, a.cardId)) {
       if (noEffectOk.current !== a) { setNoEffect(a); return; }
       noEffectOk.current = null;
+    }
+    if (!client.undo && a.kind === 'eventTarget' && endsCardWithoutAttack(a, g.legalActions)) {
+      if (endCardOk.current !== a) { setEndCard(a); return; }
+      endCardOk.current = null;
     }
     // Taken first, before anything renders: a roll shown with its question is marked
     // seen on answering, and undoing that answer should bring the roll back with it.
@@ -725,7 +732,7 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
       const what = cardCompMoves.length ? 'move Companions — click a highlighted region, then where they go'
         : nazgul ? 'move the Nazgûl — click a highlighted region to fly them there'
         : isCardSep ? `place ${charName(cardSepActs[0]!.companion!)} — click a highlighted region`
-        : cardCharPicks.length ? (cardCharPicks.every((a) => a.companion === 'nazgul') ? 'click a region with Nazgûl, then where they fly' : 'click the region of the figure to move, then where it goes')
+        : cardCharPicks.length ? cardFigurePickHint(g.legalActions)
         : cardAssaultActs.length && !isCardMove ? 'click the besieged region to assault'
         : isCardMove ? 'click a green Army, then where it goes'
         : isCardRecruit ? 'click a highlighted Settlement to recruit there'
@@ -1592,6 +1599,21 @@ export function PlayPage({ client, onExit }: { client: GameClientApi; onExit?: (
                 style={{ padding: '7px 12px', fontSize: 14, background: '#3a3326', color: '#f0e9d8', border: '1px solid #5a4a2a', borderRadius: 6, cursor: 'pointer' }}>Play it anyway</button>
               <button onClick={() => setNoEffect(null)}
                 style={{ padding: '7px 12px', fontSize: 14, background: 'transparent', color: '#a98', border: '1px solid #553', borderRadius: 6, cursor: 'pointer' }}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {endCard && g.view && g.yourTurn && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(8,6,3,0.55)', display: 'grid', placeItems: 'center', zIndex: 60 }}
+          onClick={() => setEndCard(null)}>
+          <div style={{ background: '#1c1710', color: '#eee', fontFamily: 'system-ui', padding: 16, borderRadius: 12, border: '1px solid #5a4a2a', maxWidth: 340, boxShadow: '0 8px 40px #000' }}
+            onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontSize: 14, marginBottom: 10 }}>⚑ {cardName(endCard.card)} still lets you attack. End the card without attacking?</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button data-testid="end-card-anyway" onClick={() => { const a = endCard; setEndCard(null); endCardOk.current = a; void submit(a); }}
+                style={{ padding: '7px 12px', fontSize: 14, background: '#3a3326', color: '#f0e9d8', border: '1px solid #5a4a2a', borderRadius: 6, cursor: 'pointer' }}>End the card</button>
+              <button onClick={() => setEndCard(null)}
+                style={{ padding: '7px 12px', fontSize: 14, background: 'transparent', color: '#a98', border: '1px solid #553', borderRadius: 6, cursor: 'pointer' }}>Go back</button>
             </div>
           </div>
         </div>

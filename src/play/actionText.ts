@@ -420,6 +420,27 @@ export function eventChoiceInModal(actions: WotrAction[]): boolean {
   return ets.length > 0 && ets.every(simpleEventTarget);
 }
 
+/** The map line for a card that flies figures one by one (The Ringwraiths Are Abroad, The
+ *  Black Captain Commands, Gwaihir…). While figures can still fly, the card's Army clause
+ *  is open on the same map, so the line names it too: it used to mention only the flying,
+ *  and a player ended the card without ever learning it could attack (player report
+ *  1ffjnq6nkegcsz7q). */
+export function cardFigurePickHint(actions: WotrAction[]): string {
+  const ets = actions.filter((a): a is Extract<WotrAction, { kind: 'eventTarget' }> => a.kind === 'eventTarget' && !a.done);
+  const picks = ets.filter((a) => !!a.from && !!a.companion && !a.region);
+  const fly = picks.every((a) => a.companion === 'nazgul') ? 'click a region with Nazgûl, then where they fly' : 'click the region of the figure to move, then where it goes';
+  const army = ets.filter((a) => !!a.from && !!a.to && !a.companion);
+  if (!army.length) return fly;
+  const attack = army.some((a) => a.mode === 'attack'), move = army.some((a) => a.mode !== 'attack');
+  const verbs = attack && move ? 'move or attack' : attack ? 'attack' : 'move';
+  return `${fly}; or click ${army[0]!.card === 'sh-char-24' ? "the Witch-king's Army" : army[0]!.card === 'sh-char-23' ? 'an Army with a Nazgûl' : 'an Army'} to ${verbs}`;
+}
+
+/** Ending a card with "Done" while it could still ATTACK: legal, but online there is no
+ *  Undo to take a slip back, so the page asks once first (player report 1ffjnq6nkegcsz7q). */
+export const endsCardWithoutAttack = (a: WotrAction, legal: WotrAction[]): boolean =>
+  a.kind === 'eventTarget' && !!a.done && legal.some((x) => x.kind === 'eventTarget' && x.card === a.card && x.mode === 'attack' && !x.done);
+
 /** The body of an Event-card choice button (see `describeAction`). */
 function eventTargetText(a: Extract<WotrAction, { kind: 'eventTarget' }>): string {
   if (a.done) return 'done';

@@ -59,3 +59,7 @@ A card whose next step is ONE region click — striking an Army (The Spirit of M
 the Eagles…) or Cruel Weather's region — is named by the **map banner** instead, like
 declaring the Fellowship, and the panel shows only a brown ⚑ "Finish the card first"
 note (player report 5u216m0a0x3v0362).
+When a card has a second clause open on the same map, the one line names both ("click a
+region with Nazgûl, then where they fly; or click an Army with a Nazgûl to move or
+attack"). Pressing "Done" while the card could still attack asks once, online only: a
+local game has Undo (player report 1ffjnq6nkegcsz7q).
